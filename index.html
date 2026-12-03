@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Til jobb">
+<meta name="apple-mobile-web-app-title" content="Pendler">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon.png">
-<title>Til jobb</title>
+<title>Pendler</title>
 <style>
 /*
 VOICE: rolig og presis, som en avgangstavle man leser på to sekunder
 IDEA: perrongskjermen – store tider, linjemerker, forsinkelser i farge
-PICTURE: selve avgangslista; hver T-baneavgang med to spor ved siden av hverandre
+PICTURE: selve avgangslista; hver avgang med to alternativer ved siden av hverandre
 COLOUR: hvit/nesten svart, T-bane-oransje for metro, togblå for tog, rød for forsinkelse
 TYPE: systemfont, tabulære tall, fire størrelser
 */
@@ -27,7 +27,10 @@ TYPE: systemfont, tabulære tall, fire størrelser
 body{margin:0;background:var(--bg);color:var(--ink);
  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;
  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-header{padding:20px 16px 8px;max-width:640px;margin:auto}
+header{padding:16px 16px 8px;max-width:640px;margin:auto}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
+.seg button{font:inherit;font-weight:600;border:0;background:transparent;color:var(--mut);height:40px;border-radius:9px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 h1{font-size:28px;line-height:1.1;margin:0 0 4px}
 .sub{color:var(--mut);font-size:14px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
@@ -39,7 +42,7 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .legend{display:grid;grid-template-columns:4.4em 1fr 1fr;gap:8px;font-size:13px;color:var(--mut);padding:8px 0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
 .row{display:grid;grid-template-columns:4.4em 1fr 1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
 .dep .t{font-size:22px;font-weight:700;line-height:1.1}
-.dep .t s{font-size:13px;color:var(--mut);font-weight:400;display:block}
+.dep .t s{font-size:13px;color:var(--mut);font-weight:400;display:block;text-decoration:none}
 .badge{display:inline-block;min-width:22px;padding:1px 6px;border-radius:6px;color:#fff;font-size:12px;font-weight:700;text-align:center;background:var(--metro);margin-top:4px}
 .badge.r{background:var(--rail)}
 .opt{background:var(--card);border-radius:12px;padding:8px 10px;border:2px solid transparent}
@@ -59,26 +62,38 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
 </head>
 <body>
 <header>
- <h1>Til jobb</h1>
- <div class="sub">Karlsrud → Lysaker · <span id="upd">henter…</span></div>
+ <div class="seg" role="group" aria-label="Retning">
+  <button id="dJobb" data-dir="jobb">Til jobb</button>
+  <button id="dHjem" data-dir="hjem">Hjem</button>
+ </div>
+ <h1 id="title">Til jobb</h1>
+ <div class="sub"><span id="route"></span> · <span id="upd">henter…</span></div>
  <div class="bar">
-  <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn">+</button></div>
+  <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn/Høyenhall">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn/Høyenhall">+</button></div>
   <div class="step">Nat.th. <button data-k="B" data-d="-1" aria-label="Kortere overgang Nationaltheatret">−</button><b id="xB"></b><button data-k="B" data-d="1" aria-label="Lengre overgang Nationaltheatret">+</button></div>
   <button class="btn" id="ref">Oppdater</button>
  </div>
 </header>
 <main>
- <div class="legend"><span>T-bane</span><span>Via Bryn (L1)</span><span>Via Nationaltheatret</span></div>
+ <div class="legend"><span id="lg0"></span><span id="lg1"></span><span id="lg2"></span></div>
  <div id="list"><div class="msg">Henter sanntid fra Entur…</div></div>
- <footer>Reisetid = avgang Karlsrud til ankomst Lysaker, inkludert venting ved bytte. Overgangstid er minste tid fra T-banen ankommer til toget går. Sanntid fra Entur (Ruter og Vy).</footer>
+ <footer id="foot"></footer>
 </main>
 <script>
 {
 const CLIENT='magnus-pendler';
 const JP='https://api.entur.io/journey-planner/v3/graphql';
 const GEO='https://api.entur.io/geocoder/v1/autocomplete';
-const HORIZON=60; // min med T-baneavganger
-const S={orig:'karlsrud',hoy:'høyenhall',nt:'nationaltheatret',bryn:'bryn',lys:'lysaker'};
+const HORIZON=60; // min med avganger i lista
+const OVERRIDE_H=3; // timer et manuelt retningsvalg huskes
+const S={kar:'karlsrud',hoy:'høyenhall',nt:'nationaltheatret',bryn:'bryn',lys:'lysaker'};
+const GEOTEXT={karlsrud:'Karlsrud',høyenhall:'Høyenhall',nationaltheatret:'Nationaltheatret',bryn:'Bryn stasjon',lysaker:'Lysaker stasjon'};
+const DIR={
+ jobb:{title:'Til jobb',route:'Karlsrud → Lysaker',lg:['T-bane','Via Bryn (L1)','Via Nationaltheatret'],
+  foot:'Reisetid = avgang Karlsrud til ankomst Lysaker, inkludert venting ved bytte. Overgangstid er minste tid fra T-banen ankommer til toget går.'},
+ hjem:{title:'Hjem',route:'Lysaker → Karlsrud',lg:['Tog','Via Bryn','Via Nationaltheatret'],
+  foot:'Reisetid = avgang Lysaker til ankomst Karlsrud, inkludert venting ved bytte. Overgangstid er minste tid fra toget ankommer til T-banen går.'}
+};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const xfer=store.get('pendler.xfer',{A:5,B:3});
 const $=id=>document.getElementById(id);
@@ -90,9 +105,24 @@ const mins=ms=>Math.round(ms/60000);
 const T=c=>new Date(c.expectedDepartureTime||c.aimedDepartureTime);
 const A=c=>new Date(c.expectedArrivalTime||c.aimedArrivalTime||c.expectedDepartureTime||c.aimedDepartureTime);
 const lateBy=(exp,aim)=>exp&&aim?mins(new Date(exp)-new Date(aim)):0;
+const noFly=t=>!(/flytoget/i.test(t.line?.authority?.name||'')||t.line?.transportSubmode==='airportLinkRail'||/^F\d|^FLY/i.test(t.line?.publicCode||''));
+
+// Retning: før 12 til jobb, etter 12 hjem, med manuelt valg som huskes i noen timer
+function autoDir(){return +new Date().toLocaleString('en-GB',{hour:'2-digit',hour12:false,timeZone:'Europe/Oslo'})<12?'jobb':'hjem'}
+function curDir(){const o=store.get('pendler.dir',null);return o&&o.until>Date.now()?o.dir:autoDir()}
+let dir=curDir();
+function showDir(){
+ const c=DIR[dir];$('title').textContent=c.title;$('route').textContent=c.route;document.title=c.title;
+ c.lg.forEach((t,i)=>$('lg'+i).textContent=t);$('foot').textContent=c.foot+' Sanntid fra Entur (Ruter og Vy).';
+ $('dJobb').setAttribute('aria-pressed',dir==='jobb');$('dHjem').setAttribute('aria-pressed',dir==='hjem');
+}
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+ if(b.dataset.dir===dir)return;dir=b.dataset.dir;
+ store.set('pendler.dir',{dir,until:Date.now()+OVERRIDE_H*3600000});
+ showDir();data=null;render();load();
+}));
 
 function showX(){$('xA').textContent=xfer.A+' min';$('xB').textContent=xfer.B+' min'}
-showX();
 document.querySelectorAll('.step button').forEach(b=>b.addEventListener('click',()=>{
  const k=b.dataset.k;xfer[k]=Math.max(0,Math.min(15,xfer[k]+ +b.dataset.d));store.set('pendler.xfer',xfer);showX();render();
 }));
@@ -104,12 +134,12 @@ async function gql(query,variables){
  if(j.errors)throw new Error(j.errors.map(e=>e.message).join('\n'));
  return j.data;
 }
-async function stopIds(text,target){
- const key='pendler.ids.'+target,c=store.get(key,null);if(c&&c.length)return c;
- const r=await fetch(GEO+'?text='+encodeURIComponent(text)+'&layers=venue&size=20&lang=no',{headers:{'ET-Client-Name':CLIENT}});
+async function stopIds(target){
+ const key='pendler.ids2.'+target,c=store.get(key,null);if(c&&c.length)return c;
+ const r=await fetch(GEO+'?text='+encodeURIComponent(GEOTEXT[target])+'&layers=venue&size=20&lang=no',{headers:{'ET-Client-Name':CLIENT}});
  const j=await r.json();
- const ids=[...new Set((j.features||[]).map(f=>f.properties).filter(p=>/^NSR:StopPlace:/.test(p.id)&&is(p.name,target)&&(!p.county||/oslo/i.test(p.county+' '+(p.locality||'')))).map(p=>p.id))].slice(0,4);
- if(!ids.length)throw new Error('Fant ikke holdeplass: '+text);
+ const ids=[...new Set((j.features||[]).map(f=>f.properties).filter(p=>/^NSR:StopPlace:/.test(p.id)&&is(p.name,target)&&(!p.county||/oslo|akershus|viken/i.test(p.county+' '+(p.locality||'')))).map(p=>p.id))].slice(0,6);
+ if(!ids.length)throw new Error('Fant ikke holdeplass: '+GEOTEXT[target]);
  store.set(key,ids);return ids;
 }
 const Q=`query($ids:[String]!,$start:DateTime!,$range:Int!,$modes:[TransportMode]){
@@ -120,9 +150,9 @@ const Q=`query($ids:[String]!,$start:DateTime!,$range:Int!,$modes:[TransportMode
    serviceJourney{ id line{publicCode transportSubmode authority{name}}
     estimatedCalls{ quay{stopPlace{name}} aimedArrivalTime expectedArrivalTime aimedDepartureTime expectedDepartureTime cancellation } }
  }}}`;
-// Avganger fra `from`, med tid ved `to` senere i samme tur
-async function legs(ids,from,to,mode,startMs,rangeMin){
- const d=await gql(Q,{ids,start:new Date(startMs).toISOString(),range:rangeMin*60,modes:[mode]});
+// Avganger fra `from` som senere i samme tur stopper på `to`, med ankomsttid der
+async function legs(from,to,mode,startMs,rangeMin){
+ const d=await gql(Q,{ids:await stopIds(from),start:new Date(startMs).toISOString(),range:rangeMin*60,modes:[mode]});
  const seen=new Set(),out=[];
  for(const sp of d.stopPlaces||[])for(const c of sp.estimatedCalls||[]){
   const sj=c.serviceJourney;if(!sj||seen.has(sj.id))continue;
@@ -130,62 +160,80 @@ async function legs(ids,from,to,mode,startMs,rangeMin){
   const i=calls.findIndex(x=>is(x.quay?.stopPlace?.name,from));if(i<0)continue;
   const j=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,to));if(j<0||calls[j].cancellation)continue;
   seen.add(sj.id);
-  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,realtime:c.realtime,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),arrLate:lateBy(calls[j].expectedArrivalTime,calls[j].aimedArrivalTime)});
+  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j])});
  }
  return out.sort((a,b)=>a.dep-b.dep);
 }
+// Slår sammen to lister fra samme startsted: én rad per tur, med ankomst ved hvert byttepunkt
+function joinRows(la,lb){
+ const m=new Map();
+ for(const x of la)m.set(x.id,{...x,arrA:x.arr});
+ for(const x of lb){const r=m.get(x.id);if(r)r.arrB=x.arr;else m.set(x.id,{...x,arrB:x.arr})}
+ return [...m.values()].sort((a,b)=>a.dep-b.dep);
+}
+async function fetchJobb(now){
+ const [mH,mN,tA,tB]=await Promise.all([
+  legs(S.kar,S.hoy,'metro',now,HORIZON),
+  legs(S.kar,S.nt,'metro',now,HORIZON),
+  legs(S.bryn,S.lys,'rail',now,HORIZON+60),
+  legs(S.nt,S.lys,'rail',now,HORIZON+75)]);
+ return{rows:joinRows(mH,mN),rowMode:'metro',
+  nextA:tA.filter(t=>/^L1$/i.test(t.line?.publicCode||'')),nextB:tB.filter(noFly),badgeA:'r',badgeB:'r'};
+}
+async function fetchHjem(now){
+ const [lB,lN,mA,mB]=await Promise.all([
+  legs(S.lys,S.bryn,'rail',now,HORIZON),
+  legs(S.lys,S.nt,'rail',now,HORIZON),
+  legs(S.hoy,S.kar,'metro',now,HORIZON+60),
+  legs(S.nt,S.kar,'metro',now,HORIZON+75)]);
+ return{rows:joinRows(lB,lN).filter(noFly),rowMode:'rail',nextA:mA,nextB:mB,badgeA:'',badgeB:''};
+}
 let data=null,err=null,busy=false;
 async function load(){
- if(busy)return;busy=true;$('ref').textContent='Henter…';
+ if(busy)return;busy=true;$('ref').textContent='Henter…';const want=dir;
  try{
-  const now=Date.now();
-  const [kIds,bIds,nIds]=await Promise.all([stopIds('Karlsrud',S.orig),stopIds('Bryn stasjon',S.bryn),stopIds('Nationaltheatret',S.nt)]);
-  const [mH,mN,tA,tB]=await Promise.all([
-   legs(kIds,S.orig,S.hoy,'metro',now,HORIZON),
-   legs(kIds,S.orig,S.nt,'metro',now,HORIZON),
-   legs(bIds,S.bryn,S.lys,'rail',now,HORIZON+60),
-   legs(nIds,S.nt,S.lys,'rail',now,HORIZON+75)
-  ]);
-  const byId=new Map(mN.map(x=>[x.id,x]));
-  const metro=mH.filter(x=>byId.has(x.id)).map(x=>({...x,arrH:x.arr,arrN:byId.get(x.id).arr}));
-  const noFly=t=>!(/flytoget/i.test(t.line?.authority?.name||'')||t.line?.transportSubmode==='airportLinkRail'||/^F\d|^FLY/i.test(t.line?.publicCode||''));
-  data={metro,tA:tA.filter(t=>/^L1$/i.test(t.line?.publicCode||'')),tB:tB.filter(noFly),at:new Date()};err=null;
- }catch(e){err=e;}
+  const d=await(want==='jobb'?fetchJobb:fetchHjem)(Date.now());
+  if(want===dir){data={...d,dir:want,at:new Date()};err=null}
+ }catch(e){if(want===dir)err=e}
  busy=false;$('ref').textContent='Oppdater';render();
+ if(want!==dir)load();
 }
-function best(trains,ready){
- let b=null;for(const t of trains)if(t.dep>=ready&&(!b||t.arr<b.arr))b=t;return b;
+function best(list,ready){let b=null;for(const t of list)if(t.dep>=ready&&(!b||t.arr<b.arr))b=t;return b}
+function opt(r,arrX,list,x,badge){
+ if(!arrX)return{skip:true};
+ const t=best(list,new Date(+arrX+x*60000));if(!t)return null;
+ return{t,badge,wait:mins(t.dep-arrX),total:mins(t.arr-r.dep)};
 }
-function opt(m,arrX,trains,x,place){
- const t=best(trains,new Date(+arrX+x*60000));if(!t)return null;
- return{t,place,wait:mins(t.dep-arrX),total:mins(t.arr-m.dep)};
-}
-function cell(o,other){
- if(!o)return'<div class="opt"><span class="none">Ingen tog i datavinduet</span></div>';
- const isBest=other?o.total<=other.total:true;
- const d=other&&o.total>other.total?`<div class="diff">+${o.total-other.total} min</div>`:'';
+function cell(o,other,place){
+ if(o&&o.skip)return`<div class="opt"><span class="none">Stopper ikke på ${esc(place)}</span></div>`;
+ if(!o)return'<div class="opt"><span class="none">Ingen forbindelse i datavinduet</span></div>';
+ const ok=other&&!other.skip;
+ const isBest=ok?o.total<=other.total:true;
+ const d=ok&&o.total>other.total?`<div class="diff">+${o.total-other.total} min</div>`:'';
  const late=o.t.depLate>0?` <span class="late">+${o.t.depLate}</span>`:'';
+ const dest=dir==='jobb'?'Lysaker':'Karlsrud';
  return`<div class="opt${isBest?' best':''}"><div class="tot">${o.total} min</div>${d}
-  <div class="arr">Lysaker ${esc(hm(o.t.arr))}</div>
-  <div class="meta"><span class="badge r">${esc(o.t.line?.publicCode||'Tog')}</span> ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
+  <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
+  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span> ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
 }
 function render(){
  $('upd').textContent=data?'oppdatert '+hm(data.at):(err?'feil':'henter…');
- if(err&&!data){$('list').innerHTML='<div class="msg err">Klarte ikke hente data:\n'+esc(err.message)+'</div>';return}
- if(!data)return;
- const now=Date.now();
- const rows=data.metro.filter(m=>m.dep>=now-30000).map(m=>{
-  const a=opt(m,m.arrH,data.tA,xfer.A,'Bryn'),b=opt(m,m.arrN,data.tB,xfer.B,'Nationaltheatret');
-  const late=m.depLate>0?`<s class="late">+${m.depLate} min</s>`:'';
-  return`<div class="row"><div class="dep"><div class="t">${esc(hm(m.dep))}${late}</div><span class="badge">${esc(m.line?.publicCode)}</span></div>${cell(a,b)}${cell(b,a)}</div>`;
+ if(!data||data.dir!==dir){
+  $('list').innerHTML=err?'<div class="msg err">Klarte ikke hente data:\n'+esc(err.message)+'</div>':'<div class="msg">Henter sanntid fra Entur…</div>';return}
+ const now=Date.now(),[pA,pB]=dir==='jobb'?['Høyenhall','Nationaltheatret']:['Bryn','Nationaltheatret'];
+ const rows=data.rows.filter(r=>r.dep>=now-30000&&r.dep<=now+HORIZON*60000).map(r=>{
+  const a=opt(r,r.arrA,data.nextA,xfer.A,data.badgeA),b=opt(r,r.arrB,data.nextB,xfer.B,data.badgeB);
+  const late=r.depLate>0?`<s class="late">+${r.depLate} min</s>`:'';
+  return`<div class="row"><div class="dep"><div class="t">${esc(hm(r.dep))}${late}</div><span class="badge${data.rowMode==='rail'?' r':''}">${esc(r.line?.publicCode)}</span></div>${cell(a,b,pA)}${cell(b,a,pB)}</div>`;
  });
- $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+(rows.join('')||'<div class="msg">Ingen T-baneavganger mot sentrum den neste timen.</div>');
+ const none=dir==='jobb'?'Ingen T-baneavganger mot sentrum den neste timen.':'Ingen togavganger østover fra Lysaker den neste timen.';
+ $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+(rows.join('')||'<div class="msg">'+none+'</div>');
 }
 $('ref').addEventListener('click',load);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){const d=curDir();if(d!==dir){dir=d;showDir();data=null}load()}});
 setInterval(()=>{if(!document.hidden)load()},30000);
 setInterval(render,15000);
-load();
+showDir();showX();load();
 }
 </script>
 </body>
