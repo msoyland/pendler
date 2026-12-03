@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pendler">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon.png">
 <title>Pendler</title>
@@ -21,18 +21,19 @@ COLOUR: hvit/nesten svart, T-bane-oransje for metro, togblå for tog, rød for f
 TYPE: systemfont, tabulære tall, fire størrelser
 */
 :root{color-scheme:light dark;
- --bg:light-dark(#fff,#121417);--card:light-dark(#f4f5f7,#1c1f24);--ink:light-dark(#111,#eef0f3);
- --mut:light-dark(#5d6470,#9aa3af);--line:light-dark(#e3e6ea,#2a2f36);
+ --bg:light-dark(#f6f7f9,#121417);--card:light-dark(#fff,#1c1f24);--ink:light-dark(#22272e,#eef0f3);
+ --mut:light-dark(#6a717c,#9aa3af);--track:light-dark(#eaecf0,#1c1f24);--on:light-dark(#fff,#2c313a);
+ --tint:light-dark(#e6ecf7,#232c3d);--tintink:light-dark(#24467f,#c6d4f2);--line:light-dark(#e3e6ea,#2a2f36);
  --metro:#ec700c;--rail:#2257c6;--good:light-dark(#0b6b3a,#5fd39a);--ok:light-dark(#8a6200,#f2c94c);--meh:light-dark(#b8420a,#ff8a50);--late:light-dark(#c4161c,#ff6b6b)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);
  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;
  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{padding:16px 16px 8px;max-width:640px;margin:auto}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--track);border-radius:12px;padding:4px;margin-bottom:14px}
 .seg button{font:inherit;font-weight:600;border:0;background:transparent;color:var(--mut);height:40px;border-radius:9px;cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-h1{font-size:28px;line-height:1.1;margin:0 0 4px}
+.seg button[aria-pressed=true]{background:var(--on);color:var(--ink);box-shadow:0 1px 2px rgba(20,30,50,.08)}
+h1{font-size:28px;line-height:1.1;margin:0 0 4px;font-weight:600}
 .sub{color:var(--mut);font-size:14px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .step{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:10px;padding:4px 6px 4px 10px;font-size:14px}
@@ -42,14 +43,14 @@ h1{font-size:28px;line-height:1.1;margin:0 0 4px}
 main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .legend{display:grid;grid-template-columns:4.4em 1fr 1fr;gap:8px;font-size:13px;color:var(--mut);padding:8px 0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
 .row{display:grid;grid-template-columns:4.4em 1fr 1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
-.dep .t{font-size:22px;font-weight:700;line-height:1.1}
+.dep .t{font-size:22px;font-weight:600;line-height:1.1}
 .dep .t s{font-size:13px;color:var(--late);font-weight:400;display:block;text-decoration:none}
-.badge{display:inline-block;min-width:22px;padding:1px 6px;border-radius:6px;color:#fff;font-size:12px;font-weight:700;text-align:center;background:var(--metro);margin-top:4px}
+.badge{display:inline-block;min-width:22px;padding:1px 6px;border-radius:6px;color:#fff;font-size:12px;font-weight:600;text-align:center;background:var(--metro);margin-top:4px}
 .badge.r{background:var(--rail)}
 .opt{background:var(--card);border-radius:12px;padding:8px 10px;border:2px solid transparent}
 .opt.best{border-color:var(--ink)}
 .tot.good{color:var(--good)}.tot.ok{color:var(--ok)}.tot.meh{color:var(--meh)}
-.opt .tot{font-size:20px;font-weight:700;white-space:nowrap}
+.opt .tot{font-size:20px;font-weight:600;white-space:nowrap}
 .opt .arr{font-size:14px;white-space:nowrap}
 .opt .meta{font-size:13px;color:var(--mut)}
 .opt .diff{font-size:13px;color:var(--mut);font-weight:600}
@@ -60,16 +61,16 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .none{color:var(--mut);font-size:14px}
 .msg{padding:24px 0;color:var(--mut)}
 .err{color:var(--late);white-space:pre-wrap;font-size:14px}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
-.chips button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 14px;height:36px;cursor:pointer}
-.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin:-6px 0 12px}
+.chips button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--mut);border-radius:999px;padding:0 14px;height:36px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--tint);color:var(--tintink);font-weight:600}
 body.und .step,body.und .legend{display:none}
 .sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:600;color:var(--good);font-size:13px;margin-left:6px}
 .brd{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
-.brd .cd{font-size:22px;font-weight:700;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+.brd .cd{font-size:22px;font-weight:600;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
 .brd .mid{font-size:14px;line-height:1.6}.brd .mid .pl{color:var(--mut);white-space:nowrap}
 .brd .to{text-align:right;font-size:13px;color:var(--mut);white-space:nowrap}.brd .to b{display:block;font-size:17px;color:var(--ink)}
-.man{font:inherit;font-size:13px;border:0;background:none;color:var(--rail);padding:6px 0 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.man{font:inherit;font-size:13px;border:0;background:none;color:var(--tintink);padding:6px 0 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 footer{font-size:12px;color:var(--mut);padding-top:16px}
 @media(max-width:380px){.row,.legend{grid-template-columns:3.6em 1fr 1fr;gap:6px}.dep .t{font-size:19px}.opt{padding:7px}.opt .tot{font-size:18px}}
 </style>
