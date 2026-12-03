@@ -18,7 +18,7 @@ VOICE: rolig og presis, som en avgangstavle man leser på to sekunder
 IDEA: perrongskjermen – store tider, linjemerker, forsinkelser i farge
 PICTURE: selve avgangslista; hver avgang med to alternativer ved siden av hverandre
 COLOUR: hvit/nesten svart, T-bane-oransje for metro, togblå for tog, rød for forsinkelse;
- reisetid grønn <30, gul 30–35, oransje >35; dempet blågrå ramme = raskest av de to
+ reisetid grønn ≤30, gul 31–35, oransje >35; dempet blågrå ramme = raskest av de to
 TYPE: systemfont, tabulære tall, fire størrelser
 */
 :root{color-scheme:light dark;
@@ -323,7 +323,7 @@ function cell(o,other,place){
  const d=ok&&o.total>other.total?`<div class="diff">+${o.total-other.total} min</div>`:'';
  const late=o.t.depLate>0?` <span class="late">+${o.t.depLate}</span>`:'';
  const dest=dir==='jobb'?'Lysaker':'Karlsrud';
- const g=o.total<30?'good':o.total<=35?'ok':'meh';
+ const g=o.total<=30?'good':o.total<=35?'ok':'meh';
  return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>${d}
   <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
   <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
