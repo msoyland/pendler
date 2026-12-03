@@ -138,6 +138,7 @@ function autoDir(){return osloHour()<12?'jobb':'hjem'}
 function manual(){const o=store.get('pendler.dir',null);return o&&o.until>Date.now()&&o.dir!==autoDir()?o:null}
 function curDir(){const o=manual();return o?o.dir:autoDir()}
 let dir=curDir(),view='plan',near=null; // near: 'nt' | 'bryn' | null
+let viewByUser=false; // true når du selv har valgt visning; da bytter ikke GPS for deg
 function showDir(){
  const c=DIR[dir],und=view==='und';$('title').textContent=c.title;document.title=c.title;
  $('route').textContent=und?'Videre fra byttepunkt':c.route;
@@ -154,7 +155,7 @@ document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',(
 }));
 
 document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>{
- if(b.dataset.view===view)return;view=b.dataset.view;showDir();data=null;render();load();
+ if(b.dataset.view===view)return;view=b.dataset.view;viewByUser=true;showDir();data=null;render();load();
 }));
 function showX(){$('xA').textContent=xfer.A+' min';$('xB').textContent=xfer.B+' min'}
 document.querySelectorAll('.step button').forEach(b=>b.addEventListener('click',()=>{
@@ -313,7 +314,7 @@ function distM(a,b){const R=6371e3,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-
  const h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 async function gpsCheck(){
  if(!navigator.geolocation)return null;
- const pos=await new Promise(res=>{try{navigator.geolocation.getCurrentPosition(res,()=>res(null),{timeout:6000,maximumAge:60000})}catch{res(null)}});
+ const pos=await new Promise(res=>{try{navigator.geolocation.getCurrentPosition(res,()=>res(null),{timeout:8000,maximumAge:10000})}catch{res(null)}});
  if(!pos)return null;
  const here=[pos.coords.latitude,pos.coords.longitude];
  for(const [k,ts] of [['nt',[S.nt]],['bryn',[S.bryn,S.hoy]]])for(const t of ts){
@@ -321,10 +322,15 @@ async function gpsCheck(){
  }
  return null;
 }
+let gpsBusy=false;
 async function applyGps(){
- const k=await gpsCheck();
- if(k){near=k;if(view!=='und'){view='und';showDir();data=null;load()}render()}
- else if(near){near=null;view='plan';showDir();data=null;render();load()}
+ if(gpsBusy||document.hidden)return;gpsBusy=true;
+ try{
+  const k=await gpsCheck(),was=near;near=k;
+  if(k&&view!=='und'&&!viewByUser){view='und';showDir();data=null;render();load()}
+  else if(!k&&was&&view==='und'&&!viewByUser){view='plan';showDir();data=null;render();load()}
+  else if(k!==was)render();
+ }finally{gpsBusy=false}
 }
 $('ref').addEventListener('click',load);
 $('man').addEventListener('click',()=>{try{localStorage.removeItem('pendler.dir')}catch{}const d=autoDir();if(d!==dir){dir=d;data=null}showDir();render();load()});
@@ -332,10 +338,13 @@ $('man').addEventListener('click',()=>{try{localStorage.removeItem('pendler.dir'
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){hiddenAt=Date.now();return}
- if(Date.now()-hiddenAt>10*60000){const d=curDir();near=null;if(d!==dir||view!=='plan'){dir=d;view='plan';showDir();data=null}applyGps()}
- load();
+ if(Date.now()-hiddenAt>10*60000){const d=curDir();near=null;viewByUser=false;if(d!==dir||view!=='plan'){dir=d;view='plan';showDir();data=null}}
+ load();applyGps();
 });
-let tick=0;setInterval(()=>{tick++;if(!document.hidden&&(view==='und'||tick%2===0))load()},15000);
+let tick=0;setInterval(()=>{tick++;if(!document.hidden&&(view==='und'||tick%2===0))load();if(tick%4===0)applyGps()},15000);
+// iOS-hjemskjermapper fyrer ikke alltid visibilitychange; pageshow/focus fanger resten
+addEventListener('pageshow',e=>{if(e.persisted){load();applyGps()}});
+addEventListener('focus',()=>applyGps());
 setInterval(render,15000);
 showDir();showX();load();applyGps();
 }
