@@ -35,7 +35,13 @@ header{padding:16px 16px 8px;max-width:640px;margin:auto}
 .seg button[aria-pressed=true]{background:var(--on);color:var(--ink);box-shadow:0 1px 2px rgba(20,30,50,.08)}
 h1{font-size:28px;line-height:1.1;margin:0 0 4px;font-weight:600}
 .sub{color:var(--mut);font-size:14px}
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 0 14px}
+.xf{margin-top:4px}
+.xf summary{list-style:none;display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:48px;font-size:14px;color:var(--mut);cursor:pointer}
+.xf summary::-webkit-details-marker{display:none}.xf summary b{color:var(--ink);font-weight:600}
+.xf .ed{color:var(--tintink);font-weight:600}
+body.und .xf{display:none}
+.upd{font:inherit;color:inherit;background:none;border:0;padding:6px 0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .step{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:10px;padding:4px 6px 4px 10px;font-size:14px}
 .step button,.btn{font:inherit;border:0;background:var(--bg);color:var(--ink);border-radius:8px;min-width:36px;height:36px;cursor:pointer}
 .btn{background:var(--card);padding:0 14px;height:44px;margin-left:auto}
@@ -86,17 +92,19 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
   <button data-view="und">Underveis</button>
  </div>
  <h1 id="title">Til jobb</h1>
- <div class="sub"><span id="route"></span> · <span id="upd">henter…</span></div>
+ <div class="sub"><span id="route"></span> · <button class="upd" id="upd" aria-label="Oppdater nå">henter…</button></div>
  <button class="man" id="man" hidden></button>
- <div class="bar">
-  <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn/Høyenhall">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn/Høyenhall">+</button></div>
-  <div class="step">Nat.th. <button data-k="B" data-d="-1" aria-label="Kortere overgang Nationaltheatret">−</button><b id="xB"></b><button data-k="B" data-d="1" aria-label="Lengre overgang Nationaltheatret">+</button></div>
-  <button class="btn" id="ref">Oppdater</button>
- </div>
 </header>
 <main>
  <div class="legend"><span id="lg0"></span><span id="lg1"></span><span id="lg2"></span></div>
  <div id="list"><div class="msg">Henter sanntid fra Entur…</div></div>
+ <details class="xf" id="xf">
+  <summary><span>Overgang: Bryn <b id="sA"></b> · Nat.th. <b id="sB"></b></span><span class="ed" id="ed">Endre</span></summary>
+  <div class="bar">
+   <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn/Høyenhall">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn/Høyenhall">+</button></div>
+   <div class="step">Nat.th. <button data-k="B" data-d="-1" aria-label="Kortere overgang Nationaltheatret">−</button><b id="xB"></b><button data-k="B" data-d="1" aria-label="Lengre overgang Nationaltheatret">+</button></div>
+  </div>
+ </details>
  <footer id="foot"></footer>
 </main>
 <script>
@@ -158,7 +166,7 @@ document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>{
  if(b.dataset.view===view)return;view=b.dataset.view;viewByUser=true;showDir();data=null;render();load();
 }));
-function showX(){$('xA').textContent=xfer.A+' min';$('xB').textContent=xfer.B+' min'}
+function showX(){for(const k of ['A','B']){$('x'+k).textContent=xfer[k]+' min';$('s'+k).textContent=xfer[k]+' min'}}
 document.querySelectorAll('.step button').forEach(b=>b.addEventListener('click',()=>{
  const k=b.dataset.k;xfer[k]=Math.max(0,Math.min(15,xfer[k]+ +b.dataset.d));store.set('pendler.xfer',xfer);showX();render();
 }));
@@ -242,12 +250,12 @@ async function fetchBoard(now){
 const key=()=>dir+':'+view;
 let data=null,err=null,busy=false;
 async function load(){
- if(busy)return;busy=true;$('ref').textContent='Henter…';const want=key();
+ if(busy)return;busy=true;$('upd').textContent='henter…';const want=key();
  try{
   const d=await(view==='und'?fetchBoard:dir==='jobb'?fetchJobb:fetchHjem)(Date.now());
   if(want===key()){data={...d,key:want,at:new Date()};err=null}
  }catch(e){if(want===key())err=e}
- busy=false;$('ref').textContent='Oppdater';render();
+ busy=false;render();
  if(want!==key())load();
 }
 // Belegg: tre personer, fylt og farget etter nivå. Uten data vises ingenting.
@@ -276,7 +284,7 @@ function cell(o,other,place){
   <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)} ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
 }
 function render(){
- $('upd').textContent=data?'oppdatert '+hm(data.at):(err?'feil':'henter…');
+ $('upd').textContent=busy?'henter…':data&&data.key===key()?'oppdatert '+hm(data.at):(err?'feil – prøv igjen':'henter…');
  if(!data||data.key!==key()){
   $('list').innerHTML=err?'<div class="msg err">Klarte ikke hente data:\n'+esc(err.message)+'</div>':'<div class="msg">Henter sanntid fra Entur…</div>';return}
  if(data.board)return renderBoard();
@@ -333,7 +341,8 @@ async function applyGps(){
   else if(k!==was)render();
  }finally{gpsBusy=false}
 }
-$('ref').addEventListener('click',load);
+$('upd').addEventListener('click',load);
+$('xf').addEventListener('toggle',()=>{$('ed').textContent=$('xf').open?'Lukk':'Endre'});
 $('man').addEventListener('click',()=>{try{localStorage.removeItem('pendler.dir')}catch{}const d=autoDir();if(d!==dir){dir=d;data=null}showDir();render();load()});
 // Kort tur ut av appen beholder visningen; etter 10 min åpnes den på nytt etter klokka/GPS
 let hiddenAt=0;
