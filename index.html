@@ -29,7 +29,7 @@ body{margin:0;background:var(--bg);color:var(--ink);
  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;
  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{padding:16px 16px 8px;max-width:640px;margin:auto}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
 .seg button{font:inherit;font-weight:600;border:0;background:transparent;color:var(--mut);height:40px;border-radius:9px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 h1{font-size:28px;line-height:1.1;margin:0 0 4px}
@@ -60,6 +60,15 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .none{color:var(--mut);font-size:14px}
 .msg{padding:24px 0;color:var(--mut)}
 .err{color:var(--late);white-space:pre-wrap;font-size:14px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
+.chips button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 14px;height:36px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+body.und .step,body.und .legend{display:none}
+.sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:400;color:var(--mut);font-size:14px}
+.brd{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.brd .cd{font-size:22px;font-weight:700;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+.brd .mid{font-size:14px;line-height:1.6}.brd .mid .pl{color:var(--mut);white-space:nowrap}
+.brd .to{text-align:right;font-size:13px;color:var(--mut);white-space:nowrap}.brd .to b{display:block;font-size:17px;color:var(--ink)}
 footer{font-size:12px;color:var(--mut);padding-top:16px}
 @media(max-width:380px){.row,.legend{grid-template-columns:3.6em 1fr 1fr;gap:6px}.dep .t{font-size:19px}.opt{padding:7px}.opt .tot{font-size:18px}}
 </style>
@@ -69,6 +78,11 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
  <div class="seg" role="group" aria-label="Retning">
   <button id="dJobb" data-dir="jobb">Til jobb</button>
   <button id="dHjem" data-dir="hjem">Hjem</button>
+  <button id="dUnd" data-dir="underveis">Underveis</button>
+ </div>
+ <div class="chips" id="stops" hidden>
+  <button data-stop="nt">Nationaltheatret</button>
+  <button data-stop="bryn">Bryn / Høyenhall</button>
  </div>
  <h1 id="title">Til jobb</h1>
  <div class="sub"><span id="route"></span> · <span id="upd">henter…</span></div>
@@ -95,9 +109,13 @@ const GEOTEXT={karlsrud:'Karlsrud',høyenhall:'Høyenhall',nationaltheatret:'Nat
 const DIR={
  jobb:{title:'Til jobb',route:'Karlsrud → Lysaker',lg:['T-bane','Via Bryn (L1)','Via Nationaltheatret'],
   foot:'Reisetid = avgang Karlsrud til ankomst Lysaker, inkludert venting ved bytte. Overgangstid er minste tid fra T-banen ankommer til toget går.'},
+ underveis:{title:'Underveis',route:'',lg:['','',''],foot:'Neste avganger videre fra byttepunktet. Tiden til høyre er forventet ankomst.'},
  hjem:{title:'Hjem',route:'Lysaker → Karlsrud',lg:['Tog','Via Bryn','Via Nationaltheatret'],
   foot:'Reisetid = avgang Lysaker til ankomst Karlsrud, inkludert venting ved bytte. Overgangstid er minste tid fra toget ankommer til T-banen går.'}
 };
+const BOARD={nt:{label:'Nationaltheatret',lys:[S.nt,'Nationaltheatret'],kar:[S.nt,'Nationaltheatret T']},
+ bryn:{label:'Bryn / Høyenhall',lys:[S.bryn,'Bryn stasjon'],kar:[S.hoy,'Høyenhall T']}};
+const NEAR_M=300; // GPS: så nær et byttepunkt før Underveis åpnes
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const xfer=store.get('pendler.xfer',{A:5,B:3});
 const $=id=>document.getElementById(id);
@@ -114,18 +132,25 @@ const noFly=t=>!(/flytoget/i.test(t.line?.authority?.name||'')||t.line?.transpor
 // Retning: før 12 til jobb, etter 12 hjem, med manuelt valg som huskes i noen timer
 function autoDir(){return +new Date().toLocaleString('en-GB',{hour:'2-digit',hour12:false,timeZone:'Europe/Oslo'})<12?'jobb':'hjem'}
 function curDir(){const o=store.get('pendler.dir',null);return o&&o.until>Date.now()?o.dir:autoDir()}
-let dir=curDir();
+let dir=curDir(),stop='nt',near=false;
 function showDir(){
- const c=DIR[dir];$('title').textContent=c.title;$('route').textContent=c.route;document.title=c.title;
+ const c=DIR[dir],und=dir==='underveis';$('title').textContent=c.title;document.title=c.title;
+ $('route').textContent=und?BOARD[stop].label+(near?' · nær deg':''):c.route;
+ document.body.classList.toggle('und',und);$('stops').hidden=!und;
+ document.querySelectorAll('#stops button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.stop===stop));
+ $('dUnd').setAttribute('aria-pressed',und);
  c.lg.forEach((t,i)=>$('lg'+i).textContent=t);$('foot').textContent=c.foot+' Sanntid fra Entur (Ruter og Vy).';
  $('dJobb').setAttribute('aria-pressed',dir==='jobb');$('dHjem').setAttribute('aria-pressed',dir==='hjem');
 }
 document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
- if(b.dataset.dir===dir)return;dir=b.dataset.dir;
- store.set('pendler.dir',{dir,until:Date.now()+OVERRIDE_H*3600000});
+ if(b.dataset.dir===dir)return;dir=b.dataset.dir;near=false;
+ if(dir!=='underveis')store.set('pendler.dir',{dir,until:Date.now()+OVERRIDE_H*3600000});
  showDir();data=null;render();load();
 }));
 
+document.querySelectorAll('#stops button').forEach(b=>b.addEventListener('click',()=>{
+ if(b.dataset.stop===stop)return;stop=b.dataset.stop;near=false;showDir();data=null;render();load();
+}));
 function showX(){$('xA').textContent=xfer.A+' min';$('xB').textContent=xfer.B+' min'}
 document.querySelectorAll('.step button').forEach(b=>b.addEventListener('click',()=>{
  const k=b.dataset.k;xfer[k]=Math.max(0,Math.min(15,xfer[k]+ +b.dataset.d));store.set('pendler.xfer',xfer);showX();render();
@@ -138,18 +163,22 @@ async function gql(query,variables){
  if(j.errors)throw new Error(j.errors.map(e=>e.message).join('\n'));
  return j.data;
 }
-async function stopIds(target){
- const key='pendler.ids2.'+target,c=store.get(key,null);if(c&&c.length)return c;
+async function stopIds(target){return(await stopInfo(target)).ids}
+async function stopInfo(target){
+ const key='pendler.stop3.'+target,c=store.get(key,null);if(c&&c.ids&&c.ids.length)return c;
  const r=await fetch(GEO+'?text='+encodeURIComponent(GEOTEXT[target])+'&layers=venue&size=20&lang=no',{headers:{'ET-Client-Name':CLIENT}});
  const j=await r.json();
- const ids=[...new Set((j.features||[]).map(f=>f.properties).filter(p=>/^NSR:StopPlace:/.test(p.id)&&is(p.name,target)&&(!p.county||/oslo|akershus|viken/i.test(p.county+' '+(p.locality||'')))).map(p=>p.id))].slice(0,6);
+ const fs=(j.features||[]).filter(f=>{const p=f.properties;return /^NSR:StopPlace:/.test(p.id)&&is(p.name,target)&&(!p.county||/oslo|akershus|viken/i.test(p.county+' '+(p.locality||'')))});
+ const ids=[...new Set(fs.map(f=>f.properties.id))].slice(0,6);
  if(!ids.length)throw new Error('Fant ikke holdeplass: '+GEOTEXT[target]);
- store.set(key,ids);return ids;
+ const g=fs[0].geometry?.coordinates,info={ids,ll:g?[g[1],g[0]]:null};
+ store.set(key,info);return info;
 }
 const Q=`query($ids:[String]!,$start:DateTime!,$range:Int!,$modes:[TransportMode]){
  stopPlaces(ids:$ids){ id name
   estimatedCalls(startTime:$start,timeRange:$range,numberOfDepartures:80,whiteListedModes:$modes){
    realtime aimedDepartureTime expectedDepartureTime __OCC__
+   quay{publicCode}
    destinationDisplay{frontText}
    serviceJourney{ id line{publicCode transportSubmode authority{name}}
     estimatedCalls{ quay{stopPlace{name}} aimedArrivalTime expectedArrivalTime aimedDepartureTime expectedDepartureTime cancellation } }
@@ -169,7 +198,7 @@ async function legs(from,to,mode,startMs,rangeMin){
   const i=calls.findIndex(x=>is(x.quay?.stopPlace?.name,from));if(i<0)continue;
   const j=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,to));if(j<0||calls[j].cancellation)continue;
   seen.add(sj.id);
-  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),occ:c.occupancyStatus});
+  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),occ:c.occupancyStatus,plat:c.quay?.publicCode});
  }
  return out.sort((a,b)=>a.dep-b.dep);
 }
@@ -197,15 +226,21 @@ async function fetchHjem(now){
   legs(S.nt,S.kar,'metro',now,HORIZON+75)]);
  return{rows:joinRows(lB,lN).filter(noFly),rowMode:'rail',nextA:mA,nextB:mB,badgeA:'',badgeB:''};
 }
+async function fetchBoard(now){
+ const b=BOARD[stop];
+ const [w,e]=await Promise.all([legs(b.lys[0],S.lys,'rail',now,HORIZON),legs(b.kar[0],S.kar,'metro',now,HORIZON)]);
+ return{board:true,toLys:w.filter(noFly),toKar:e};
+}
+const key=()=>dir==='underveis'?'underveis:'+stop:dir;
 let data=null,err=null,busy=false;
 async function load(){
- if(busy)return;busy=true;$('ref').textContent='Henter…';const want=dir;
+ if(busy)return;busy=true;$('ref').textContent='Henter…';const want=key();
  try{
-  const d=await(want==='jobb'?fetchJobb:fetchHjem)(Date.now());
-  if(want===dir){data={...d,dir:want,at:new Date()};err=null}
- }catch(e){if(want===dir)err=e}
+  const d=await(dir==='underveis'?fetchBoard:dir==='jobb'?fetchJobb:fetchHjem)(Date.now());
+  if(want===key()){data={...d,key:want,at:new Date()};err=null}
+ }catch(e){if(want===key())err=e}
  busy=false;$('ref').textContent='Oppdater';render();
- if(want!==dir)load();
+ if(want!==key())load();
 }
 // Belegg: tre personer, fylt og farget etter nivå. Uten data vises ingenting.
 const OCC={empty:[1,'God plass'],manySeatsAvailable:[1,'God plass'],fewSeatsAvailable:[2,'Få ledige seter'],standingRoomOnly:[3,'Ståplass'],crushedStandingRoomOnly:[3,'Trangt, ståplass'],full:[4,'Fullt'],notAcceptingPassengers:[4,'Tar ikke flere passasjerer']};
@@ -234,8 +269,9 @@ function cell(o,other,place){
 }
 function render(){
  $('upd').textContent=data?'oppdatert '+hm(data.at):(err?'feil':'henter…');
- if(!data||data.dir!==dir){
+ if(!data||data.key!==key()){
   $('list').innerHTML=err?'<div class="msg err">Klarte ikke hente data:\n'+esc(err.message)+'</div>':'<div class="msg">Henter sanntid fra Entur…</div>';return}
+ if(data.board)return renderBoard();
  const now=Date.now(),[pA,pB]=dir==='jobb'?['Høyenhall','Nationaltheatret']:['Bryn','Nationaltheatret'];
  const rows=data.rows.filter(r=>r.dep>=now-30000&&r.dep<=now+HORIZON*60000).map(r=>{
   const a=opt(r,r.arrA,data.nextA,xfer.A,data.badgeA),b=opt(r,r.arrB,data.nextB,xfer.B,data.badgeB);
@@ -243,15 +279,58 @@ function render(){
   return`<div class="row"><div class="dep"><div class="t">${esc(hm(r.dep))}${late}</div><span class="badge${data.rowMode==='rail'?' r':''}">${esc(r.line?.publicCode)}</span>${occIcon(r.occ)}</div>${cell(a,b,pA)}${cell(b,a,pB)}</div>`;
  });
  const none=dir==='jobb'?'Ingen T-baneavganger mot sentrum den neste timen.':'Ingen togavganger østover fra Lysaker den neste timen.';
- const anyOcc=[...data.rows,...data.nextA,...data.nextB].some(x=>OCC[x.occ]);
- $('foot').textContent=DIR[dir].foot+' Sanntid fra Entur (Ruter og Vy).'+(anyOcc?' Personikonene viser forventet belegg der operatøren leverer det.':' Entur har ingen beleggsdata for disse avgangene akkurat nå.');
+ setFoot([...data.rows,...data.nextA,...data.nextB]);
  $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+(rows.join('')||'<div class="msg">'+none+'</div>');
 }
+function setFoot(list){
+ const anyOcc=list.some(x=>OCC[x.occ]);
+ $('foot').textContent=DIR[dir].foot+' Sanntid fra Entur (Ruter og Vy).'+(anyOcc?' Personikonene viser forventet belegg der operatøren leverer det.':' Entur har ingen beleggsdata for disse avgangene akkurat nå.');
+}
+function renderBoard(){
+ const now=Date.now(),b=BOARD[stop];
+ const item=(t,dest,rail)=>{
+  const m=mins(t.dep-now),late=t.depLate>0?` <span class="late">+${t.depLate}</span>`:'';
+  const pl=t.plat?`<span class="pl">${rail?'Spor':'Plattform'} ${esc(t.plat)}</span>`:'';
+  return`<div class="brd"><div class="cd">${m<=0?'nå':m+' min'}<small>${esc(hm(t.dep))}</small></div>
+   <div class="mid"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span>${occIcon(t.occ)}${late} ${pl}</div>
+   <div class="to">${dest}<b>${esc(hm(t.arr))}</b></div></div>`};
+ const sec=(k)=>{
+  const lys=k==='lys',list=(lys?data.toLys:data.toKar).filter(t=>t.dep>=now-30000).slice(0,8);
+  return`<section class="sec"><h2>Mot ${lys?'Lysaker':'Karlsrud'} <small>fra ${esc(lys?b.lys[1]:b.kar[1])}</small></h2>`+
+   (list.map(t=>item(t,lys?'Lysaker':'Karlsrud',lys)).join('')||'<div class="msg">Ingen avganger den neste timen.</div>')+'</section>'};
+ const order=autoDir()==='jobb'?['lys','kar']:['kar','lys'];
+ setFoot([...data.toLys,...data.toKar]);
+ $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+order.map(sec).join('');
+}
+// GPS: står du nær et byttepunkt når siden åpnes, vises Underveis for det stedet
+function distM(a,b){const R=6371e3,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]);
+ const h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+async function gpsCheck(){
+ if(!navigator.geolocation)return null;
+ const pos=await new Promise(res=>{try{navigator.geolocation.getCurrentPosition(res,()=>res(null),{timeout:6000,maximumAge:60000})}catch{res(null)}});
+ if(!pos)return null;
+ const here=[pos.coords.latitude,pos.coords.longitude];
+ for(const [k,ts] of [['nt',[S.nt]],['bryn',[S.bryn,S.hoy]]])for(const t of ts){
+  try{const i=await stopInfo(t);if(i.ll&&distM(here,i.ll)<=NEAR_M)return k}catch{}
+ }
+ return null;
+}
+async function applyGps(){
+ const k=await gpsCheck();
+ if(k){if(dir!=='underveis'||stop!==k||!near){dir='underveis';stop=k;near=true;showDir();data=null;render();load()}}
+ else if(near){near=false;dir=curDir();showDir();data=null;render();load()}
+}
 $('ref').addEventListener('click',load);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){const d=curDir();if(d!==dir){dir=d;showDir();data=null}load()}});
-setInterval(()=>{if(!document.hidden)load()},30000);
+// Kort tur ut av appen beholder visningen; etter 10 min åpnes den på nytt etter klokka/GPS
+let hiddenAt=0;
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){hiddenAt=Date.now();return}
+ if(Date.now()-hiddenAt>10*60000){const d=curDir();near=false;if(d!==dir){dir=d;showDir();data=null}applyGps()}
+ load();
+});
+let tick=0;setInterval(()=>{tick++;if(!document.hidden&&(dir==='underveis'||tick%2===0))load()},15000);
 setInterval(render,15000);
-showDir();showX();load();
+showDir();showX();load();applyGps();
 }
 </script>
 </body>
