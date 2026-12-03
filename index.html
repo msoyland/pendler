@@ -16,13 +16,14 @@
 VOICE: rolig og presis, som en avgangstavle man leser på to sekunder
 IDEA: perrongskjermen – store tider, linjemerker, forsinkelser i farge
 PICTURE: selve avgangslista; hver avgang med to alternativer ved siden av hverandre
-COLOUR: hvit/nesten svart, T-bane-oransje for metro, togblå for tog, rød for forsinkelse
+COLOUR: hvit/nesten svart, T-bane-oransje for metro, togblå for tog, rød for forsinkelse;
+ reisetid grønn <30, gul 30–35, oransje >35; mørk ramme = raskest av de to
 TYPE: systemfont, tabulære tall, fire størrelser
 */
 :root{color-scheme:light dark;
  --bg:light-dark(#fff,#121417);--card:light-dark(#f4f5f7,#1c1f24);--ink:light-dark(#111,#eef0f3);
  --mut:light-dark(#5d6470,#9aa3af);--line:light-dark(#e3e6ea,#2a2f36);
- --metro:#ec700c;--rail:#2257c6;--fast:light-dark(#0b6b3a,#5fd39a);--late:light-dark(#c4161c,#ff6b6b)}
+ --metro:#ec700c;--rail:#2257c6;--good:light-dark(#0b6b3a,#5fd39a);--ok:light-dark(#8a6200,#f2c94c);--meh:light-dark(#b8420a,#ff8a50);--late:light-dark(#c4161c,#ff6b6b)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);
  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;
@@ -46,9 +47,9 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .badge{display:inline-block;min-width:22px;padding:1px 6px;border-radius:6px;color:#fff;font-size:12px;font-weight:700;text-align:center;background:var(--metro);margin-top:4px}
 .badge.r{background:var(--rail)}
 .opt{background:var(--card);border-radius:12px;padding:8px 10px;border:2px solid transparent}
-.opt.best{border-color:var(--fast)}
+.opt.best{border-color:var(--ink)}
+.tot.good{color:var(--good)}.tot.ok{color:var(--ok)}.tot.meh{color:var(--meh)}
 .opt .tot{font-size:20px;font-weight:700;white-space:nowrap}
-.opt.best .tot{color:var(--fast)}
 .opt .arr{font-size:14px;white-space:nowrap}
 .opt .meta{font-size:13px;color:var(--mut)}
 .opt .diff{font-size:13px;color:var(--mut);font-weight:600}
@@ -212,7 +213,8 @@ function cell(o,other,place){
  const d=ok&&o.total>other.total?`<div class="diff">+${o.total-other.total} min</div>`:'';
  const late=o.t.depLate>0?` <span class="late">+${o.t.depLate}</span>`:'';
  const dest=dir==='jobb'?'Lysaker':'Karlsrud';
- return`<div class="opt${isBest?' best':''}"><div class="tot">${o.total} min</div>${d}
+ const g=o.total<30?'good':o.total<=35?'ok':'meh';
+ return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>${d}
   <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
   <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span> ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
 }
