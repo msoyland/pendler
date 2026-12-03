@@ -29,7 +29,7 @@ body{margin:0;background:var(--bg);color:var(--ink);
  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;
  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{padding:16px 16px 8px;max-width:640px;margin:auto}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
 .seg button{font:inherit;font-weight:600;border:0;background:transparent;color:var(--mut);height:40px;border-radius:9px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 h1{font-size:28px;line-height:1.1;margin:0 0 4px}
@@ -64,7 +64,7 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .chips button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 14px;height:36px;cursor:pointer}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 body.und .step,body.und .legend{display:none}
-.sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:400;color:var(--mut);font-size:14px}
+.sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:600;color:var(--good);font-size:13px;margin-left:6px}
 .brd{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
 .brd .cd{font-size:22px;font-weight:700;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
 .brd .mid{font-size:14px;line-height:1.6}.brd .mid .pl{color:var(--mut);white-space:nowrap}
@@ -78,11 +78,10 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
  <div class="seg" role="group" aria-label="Retning">
   <button id="dJobb" data-dir="jobb">Til jobb</button>
   <button id="dHjem" data-dir="hjem">Hjem</button>
-  <button id="dUnd" data-dir="underveis">Underveis</button>
  </div>
- <div class="chips" id="stops" hidden>
-  <button data-stop="nt">Nationaltheatret</button>
-  <button data-stop="bryn">Bryn / Høyenhall</button>
+ <div class="chips" id="views" role="group" aria-label="Visning">
+  <button data-view="plan">Hele reisen</button>
+  <button data-view="und">Underveis</button>
  </div>
  <h1 id="title">Til jobb</h1>
  <div class="sub"><span id="route"></span> · <span id="upd">henter…</span></div>
@@ -109,12 +108,14 @@ const GEOTEXT={karlsrud:'Karlsrud',høyenhall:'Høyenhall',nationaltheatret:'Nat
 const DIR={
  jobb:{title:'Til jobb',route:'Karlsrud → Lysaker',lg:['T-bane','Via Bryn (L1)','Via Nationaltheatret'],
   foot:'Reisetid = avgang Karlsrud til ankomst Lysaker, inkludert venting ved bytte. Overgangstid er minste tid fra T-banen ankommer til toget går.'},
- underveis:{title:'Underveis',route:'',lg:['','',''],foot:'Neste avganger videre fra byttepunktet. Tiden til høyre er forventet ankomst.'},
  hjem:{title:'Hjem',route:'Lysaker → Karlsrud',lg:['Tog','Via Bryn','Via Nationaltheatret'],
   foot:'Reisetid = avgang Lysaker til ankomst Karlsrud, inkludert venting ved bytte. Overgangstid er minste tid fra toget ankommer til T-banen går.'}
 };
-const BOARD={nt:{label:'Nationaltheatret',lys:[S.nt,'Nationaltheatret'],kar:[S.nt,'Nationaltheatret T']},
- bryn:{label:'Bryn / Høyenhall',lys:[S.bryn,'Bryn stasjon'],kar:[S.hoy,'Høyenhall T']}};
+// Underveis: avganger videre fra byttepunktene i valgt retning, i den rekkefølgen du passerer dem
+const BOARD={
+ jobb:{dest:'Lysaker',to:S.lys,mode:'rail',order:['bryn','nt'],from:{bryn:[S.bryn,'Bryn stasjon'],nt:[S.nt,'Nationaltheatret']}},
+ hjem:{dest:'Karlsrud',to:S.kar,mode:'metro',order:['nt','bryn'],from:{nt:[S.nt,'Nationaltheatret T'],bryn:[S.hoy,'Høyenhall T']}}};
+const UND_FOOT='Neste avganger videre fra byttepunktene. Tiden til høyre er forventet ankomst.';
 const NEAR_M=300; // GPS: så nær et byttepunkt før Underveis åpnes
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const xfer=store.get('pendler.xfer',{A:5,B:3});
@@ -132,24 +133,23 @@ const noFly=t=>!(/flytoget/i.test(t.line?.authority?.name||'')||t.line?.transpor
 // Retning: før 12 til jobb, etter 12 hjem, med manuelt valg som huskes i noen timer
 function autoDir(){return +new Date().toLocaleString('en-GB',{hour:'2-digit',hour12:false,timeZone:'Europe/Oslo'})<12?'jobb':'hjem'}
 function curDir(){const o=store.get('pendler.dir',null);return o&&o.until>Date.now()?o.dir:autoDir()}
-let dir=curDir(),stop='nt',near=false;
+let dir=curDir(),view='plan',near=null; // near: 'nt' | 'bryn' | null
 function showDir(){
- const c=DIR[dir],und=dir==='underveis';$('title').textContent=c.title;document.title=c.title;
- $('route').textContent=und?BOARD[stop].label+(near?' · nær deg':''):c.route;
- document.body.classList.toggle('und',und);$('stops').hidden=!und;
- document.querySelectorAll('#stops button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.stop===stop));
- $('dUnd').setAttribute('aria-pressed',und);
- c.lg.forEach((t,i)=>$('lg'+i).textContent=t);$('foot').textContent=c.foot+' Sanntid fra Entur (Ruter og Vy).';
+ const c=DIR[dir],und=view==='und';$('title').textContent=c.title;document.title=c.title;
+ $('route').textContent=und?'Videre fra byttepunkt':c.route;
+ document.body.classList.toggle('und',und);
+ document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
+ c.lg.forEach((t,i)=>$('lg'+i).textContent=t);$('foot').textContent=(und?UND_FOOT:c.foot)+' Sanntid fra Entur (Ruter og Vy).';
  $('dJobb').setAttribute('aria-pressed',dir==='jobb');$('dHjem').setAttribute('aria-pressed',dir==='hjem');
 }
 document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
- if(b.dataset.dir===dir)return;dir=b.dataset.dir;near=false;
- if(dir!=='underveis')store.set('pendler.dir',{dir,until:Date.now()+OVERRIDE_H*3600000});
+ if(b.dataset.dir===dir)return;dir=b.dataset.dir;
+ store.set('pendler.dir',{dir,until:Date.now()+OVERRIDE_H*3600000});
  showDir();data=null;render();load();
 }));
 
-document.querySelectorAll('#stops button').forEach(b=>b.addEventListener('click',()=>{
- if(b.dataset.stop===stop)return;stop=b.dataset.stop;near=false;showDir();data=null;render();load();
+document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>{
+ if(b.dataset.view===view)return;view=b.dataset.view;showDir();data=null;render();load();
 }));
 function showX(){$('xA').textContent=xfer.A+' min';$('xB').textContent=xfer.B+' min'}
 document.querySelectorAll('.step button').forEach(b=>b.addEventListener('click',()=>{
@@ -227,16 +227,17 @@ async function fetchHjem(now){
  return{rows:joinRows(lB,lN).filter(noFly),rowMode:'rail',nextA:mA,nextB:mB,badgeA:'',badgeB:''};
 }
 async function fetchBoard(now){
- const b=BOARD[stop];
- const [w,e]=await Promise.all([legs(b.lys[0],S.lys,'rail',now,HORIZON),legs(b.kar[0],S.kar,'metro',now,HORIZON)]);
- return{board:true,toLys:w.filter(noFly),toKar:e};
+ const b=BOARD[dir];
+ const lists=await Promise.all(b.order.map(k=>legs(b.from[k][0],b.to,b.mode,now,HORIZON)));
+ const by={};b.order.forEach((k,i)=>by[k]=b.mode==='rail'?lists[i].filter(noFly):lists[i]);
+ return{board:true,by};
 }
-const key=()=>dir==='underveis'?'underveis:'+stop:dir;
+const key=()=>dir+':'+view;
 let data=null,err=null,busy=false;
 async function load(){
  if(busy)return;busy=true;$('ref').textContent='Henter…';const want=key();
  try{
-  const d=await(dir==='underveis'?fetchBoard:dir==='jobb'?fetchJobb:fetchHjem)(Date.now());
+  const d=await(view==='und'?fetchBoard:dir==='jobb'?fetchJobb:fetchHjem)(Date.now());
   if(want===key()){data={...d,key:want,at:new Date()};err=null}
  }catch(e){if(want===key())err=e}
  busy=false;$('ref').textContent='Oppdater';render();
@@ -287,19 +288,19 @@ function setFoot(list){
  $('foot').textContent=DIR[dir].foot+' Sanntid fra Entur (Ruter og Vy).'+(anyOcc?' Personikonene viser forventet belegg der operatøren leverer det.':' Entur har ingen beleggsdata for disse avgangene akkurat nå.');
 }
 function renderBoard(){
- const now=Date.now(),b=BOARD[stop];
- const item=(t,dest,rail)=>{
+ const now=Date.now(),b=BOARD[dir],rail=b.mode==='rail';
+ const item=(t,dest)=>{
   const m=mins(t.dep-now),late=t.depLate>0?` <span class="late">+${t.depLate}</span>`:'';
   const pl=t.plat?`<span class="pl">${rail?'Spor':'Plattform'} ${esc(t.plat)}</span>`:'';
   return`<div class="brd"><div class="cd">${m<=0?'nå':m+' min'}<small>${esc(hm(t.dep))}</small></div>
    <div class="mid"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span>${occIcon(t.occ)}${late} ${pl}</div>
    <div class="to">${dest}<b>${esc(hm(t.arr))}</b></div></div>`};
  const sec=(k)=>{
-  const lys=k==='lys',list=(lys?data.toLys:data.toKar).filter(t=>t.dep>=now-30000).slice(0,8);
-  return`<section class="sec"><h2>Mot ${lys?'Lysaker':'Karlsrud'} <small>fra ${esc(lys?b.lys[1]:b.kar[1])}</small></h2>`+
-   (list.map(t=>item(t,lys?'Lysaker':'Karlsrud',lys)).join('')||'<div class="msg">Ingen avganger den neste timen.</div>')+'</section>'};
- const order=autoDir()==='jobb'?['lys','kar']:['kar','lys'];
- setFoot([...data.toLys,...data.toKar]);
+  const list=(data.by[k]||[]).filter(t=>t.dep>=now-30000).slice(0,8);
+  return`<section class="sec"><h2>Fra ${esc(b.from[k][1])}${near===k?'<small>nær deg</small>':''}</h2>`+
+   (list.map(t=>item(t,b.dest)).join('')||'<div class="msg">Ingen avganger den neste timen.</div>')+'</section>'};
+ const order=near?[near,...b.order.filter(k=>k!==near)]:b.order;
+ setFoot(Object.values(data.by).flat());
  $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+order.map(sec).join('');
 }
 // GPS: står du nær et byttepunkt når siden åpnes, vises Underveis for det stedet
@@ -317,18 +318,18 @@ async function gpsCheck(){
 }
 async function applyGps(){
  const k=await gpsCheck();
- if(k){if(dir!=='underveis'||stop!==k||!near){dir='underveis';stop=k;near=true;showDir();data=null;render();load()}}
- else if(near){near=false;dir=curDir();showDir();data=null;render();load()}
+ if(k){near=k;if(view!=='und'){view='und';showDir();data=null;load()}render()}
+ else if(near){near=null;view='plan';showDir();data=null;render();load()}
 }
 $('ref').addEventListener('click',load);
 // Kort tur ut av appen beholder visningen; etter 10 min åpnes den på nytt etter klokka/GPS
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){hiddenAt=Date.now();return}
- if(Date.now()-hiddenAt>10*60000){const d=curDir();near=false;if(d!==dir){dir=d;showDir();data=null}applyGps()}
+ if(Date.now()-hiddenAt>10*60000){const d=curDir();near=null;if(d!==dir||view!=='plan'){dir=d;view='plan';showDir();data=null}applyGps()}
  load();
 });
-let tick=0;setInterval(()=>{tick++;if(!document.hidden&&(dir==='underveis'||tick%2===0))load()},15000);
+let tick=0;setInterval(()=>{tick++;if(!document.hidden&&(view==='und'||tick%2===0))load()},15000);
 setInterval(render,15000);
 showDir();showX();load();applyGps();
 }
