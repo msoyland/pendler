@@ -69,6 +69,7 @@ body.und .step,body.und .legend{display:none}
 .brd .cd{font-size:22px;font-weight:700;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
 .brd .mid{font-size:14px;line-height:1.6}.brd .mid .pl{color:var(--mut);white-space:nowrap}
 .brd .to{text-align:right;font-size:13px;color:var(--mut);white-space:nowrap}.brd .to b{display:block;font-size:17px;color:var(--ink)}
+.man{font:inherit;font-size:13px;border:0;background:none;color:var(--rail);padding:6px 0 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 footer{font-size:12px;color:var(--mut);padding-top:16px}
 @media(max-width:380px){.row,.legend{grid-template-columns:3.6em 1fr 1fr;gap:6px}.dep .t{font-size:19px}.opt{padding:7px}.opt .tot{font-size:18px}}
 </style>
@@ -85,6 +86,7 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
  </div>
  <h1 id="title">Til jobb</h1>
  <div class="sub"><span id="route"></span> · <span id="upd">henter…</span></div>
+ <button class="man" id="man" hidden></button>
  <div class="bar">
   <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn/Høyenhall">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn/Høyenhall">+</button></div>
   <div class="step">Nat.th. <button data-k="B" data-d="-1" aria-label="Kortere overgang Nationaltheatret">−</button><b id="xB"></b><button data-k="B" data-d="1" aria-label="Lengre overgang Nationaltheatret">+</button></div>
@@ -131,12 +133,15 @@ const lateBy=(exp,aim)=>exp&&aim?mins(new Date(exp)-new Date(aim)):0;
 const noFly=t=>!(/flytoget/i.test(t.line?.authority?.name||'')||t.line?.transportSubmode==='airportLinkRail'||/^F\d|^FLY/i.test(t.line?.publicCode||''));
 
 // Retning: før 12 til jobb, etter 12 hjem, med manuelt valg som huskes i noen timer
-function autoDir(){return +new Date().toLocaleString('en-GB',{hour:'2-digit',hour12:false,timeZone:'Europe/Oslo'})<12?'jobb':'hjem'}
-function curDir(){const o=store.get('pendler.dir',null);return o&&o.until>Date.now()?o.dir:autoDir()}
+function osloHour(){const p=new Intl.DateTimeFormat('en-GB',{hour:'numeric',hourCycle:'h23',timeZone:'Europe/Oslo'}).formatToParts(new Date()).find(x=>x.type==='hour');return p?+p.value%24:new Date().getHours()}
+function autoDir(){return osloHour()<12?'jobb':'hjem'}
+function manual(){const o=store.get('pendler.dir',null);return o&&o.until>Date.now()&&o.dir!==autoDir()?o:null}
+function curDir(){const o=manual();return o?o.dir:autoDir()}
 let dir=curDir(),view='plan',near=null; // near: 'nt' | 'bryn' | null
 function showDir(){
  const c=DIR[dir],und=view==='und';$('title').textContent=c.title;document.title=c.title;
  $('route').textContent=und?'Videre fra byttepunkt':c.route;
+ const m=manual();$('man').hidden=!m;if(m)$('man').textContent='Valgt manuelt til '+hm(new Date(m.until))+' · bruk automatisk';
  document.body.classList.toggle('und',und);
  document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
  c.lg.forEach((t,i)=>$('lg'+i).textContent=t);$('foot').textContent=(und?UND_FOOT:c.foot)+' Sanntid fra Entur (Ruter og Vy).';
@@ -322,6 +327,7 @@ async function applyGps(){
  else if(near){near=null;view='plan';showDir();data=null;render();load()}
 }
 $('ref').addEventListener('click',load);
+$('man').addEventListener('click',()=>{try{localStorage.removeItem('pendler.dir')}catch{}const d=autoDir();if(d!==dir){dir=d;data=null}showDir();render();load()});
 // Kort tur ut av appen beholder visningen; etter 10 min åpnes den på nytt etter klokka/GPS
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
