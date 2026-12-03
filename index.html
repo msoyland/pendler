@@ -54,6 +54,9 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .opt .meta{font-size:13px;color:var(--mut)}
 .opt .diff{font-size:13px;color:var(--mut);font-weight:600}
 .late{color:var(--late)}
+.occ{display:inline-flex;vertical-align:-2px;margin-left:4px}.occ svg{width:30px;height:13px;display:block}
+.occ.o1{color:var(--good)}.occ.o2{color:var(--ok)}.occ.o3{color:var(--meh)}.occ.o4{color:var(--late)}
+.dep .occ{display:flex;margin:6px 0 0}
 .none{color:var(--mut);font-size:14px}
 .msg{padding:24px 0;color:var(--mut)}
 .err{color:var(--late);white-space:pre-wrap;font-size:14px}
@@ -146,14 +149,19 @@ async function stopIds(target){
 const Q=`query($ids:[String]!,$start:DateTime!,$range:Int!,$modes:[TransportMode]){
  stopPlaces(ids:$ids){ id name
   estimatedCalls(startTime:$start,timeRange:$range,numberOfDepartures:80,whiteListedModes:$modes){
-   realtime aimedDepartureTime expectedDepartureTime
+   realtime aimedDepartureTime expectedDepartureTime __OCC__
    destinationDisplay{frontText}
    serviceJourney{ id line{publicCode transportSubmode authority{name}}
     estimatedCalls{ quay{stopPlace{name}} aimedArrivalTime expectedArrivalTime aimedDepartureTime expectedDepartureTime cancellation } }
  }}}`;
+let occOK=true;
+const QO=Q.replace('__OCC__','occupancyStatus'),Q0=Q.replace('__OCC__','');
 // Avganger fra `from` som senere i samme tur stopper på `to`, med ankomsttid der
 async function legs(from,to,mode,startMs,rangeMin){
- const d=await gql(Q,{ids:await stopIds(from),start:new Date(startMs).toISOString(),range:rangeMin*60,modes:[mode]});
+ const vars={ids:await stopIds(from),start:new Date(startMs).toISOString(),range:rangeMin*60,modes:[mode]};
+ let d;
+ if(occOK){try{d=await gql(QO,vars)}catch(e){if(!/occupancy/i.test(e.message))throw e;occOK=false}}
+ if(!d)d=await gql(Q0,vars);
  const seen=new Set(),out=[];
  for(const sp of d.stopPlaces||[])for(const c of sp.estimatedCalls||[]){
   const sj=c.serviceJourney;if(!sj||seen.has(sj.id))continue;
@@ -161,7 +169,7 @@ async function legs(from,to,mode,startMs,rangeMin){
   const i=calls.findIndex(x=>is(x.quay?.stopPlace?.name,from));if(i<0)continue;
   const j=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,to));if(j<0||calls[j].cancellation)continue;
   seen.add(sj.id);
-  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j])});
+  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),occ:c.occupancyStatus});
  }
  return out.sort((a,b)=>a.dep-b.dep);
 }
@@ -199,6 +207,12 @@ async function load(){
  busy=false;$('ref').textContent='Oppdater';render();
  if(want!==dir)load();
 }
+// Belegg: tre personer, fylt og farget etter nivå. Uten data vises ingenting.
+const OCC={empty:[1,'God plass'],manySeatsAvailable:[1,'God plass'],fewSeatsAvailable:[2,'Få ledige seter'],standingRoomOnly:[3,'Ståplass'],crushedStandingRoomOnly:[3,'Trangt, ståplass'],full:[4,'Fullt'],notAcceptingPassengers:[4,'Tar ikke flere passasjerer']};
+const P=x=>`<g transform="translate(${x} 0)"><circle cx="4.5" cy="3" r="2.4"/><path d="M.6 12.5v-2.6a3.9 3.9 0 0 1 7.8 0v2.6z"/></g>`;
+function occIcon(o){const m=OCC[o];if(!m)return'';const n=Math.min(m[0],3);let g='';
+ for(let i=0;i<3;i++)g+=`<g fill="${i<n?'currentColor':'none'}" stroke="currentColor" stroke-width="1">${P(i*10.5)}</g>`;
+ return`<span class="occ o${m[0]}" role="img" aria-label="${m[1]}" title="${m[1]}"><svg viewBox="0 0 31 13">${g}</svg></span>`}
 function best(list,ready){let b=null;for(const t of list)if(t.dep>=ready&&(!b||t.arr<b.arr))b=t;return b}
 function opt(r,arrX,list,x,badge){
  if(!arrX)return{skip:true};
@@ -216,7 +230,7 @@ function cell(o,other,place){
  const g=o.total<30?'good':o.total<=35?'ok':'meh';
  return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>${d}
   <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
-  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span> ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
+  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)} ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
 }
 function render(){
  $('upd').textContent=data?'oppdatert '+hm(data.at):(err?'feil':'henter…');
@@ -226,9 +240,11 @@ function render(){
  const rows=data.rows.filter(r=>r.dep>=now-30000&&r.dep<=now+HORIZON*60000).map(r=>{
   const a=opt(r,r.arrA,data.nextA,xfer.A,data.badgeA),b=opt(r,r.arrB,data.nextB,xfer.B,data.badgeB);
   const late=r.depLate>0?`<s class="late">+${r.depLate} min</s>`:'';
-  return`<div class="row"><div class="dep"><div class="t">${esc(hm(r.dep))}${late}</div><span class="badge${data.rowMode==='rail'?' r':''}">${esc(r.line?.publicCode)}</span></div>${cell(a,b,pA)}${cell(b,a,pB)}</div>`;
+  return`<div class="row"><div class="dep"><div class="t">${esc(hm(r.dep))}${late}</div><span class="badge${data.rowMode==='rail'?' r':''}">${esc(r.line?.publicCode)}</span>${occIcon(r.occ)}</div>${cell(a,b,pA)}${cell(b,a,pB)}</div>`;
  });
  const none=dir==='jobb'?'Ingen T-baneavganger mot sentrum den neste timen.':'Ingen togavganger østover fra Lysaker den neste timen.';
+ const anyOcc=[...data.rows,...data.nextA,...data.nextB].some(x=>OCC[x.occ]);
+ $('foot').textContent=DIR[dir].foot+' Sanntid fra Entur (Ruter og Vy).'+(anyOcc?' Personikonene viser forventet belegg der operatøren leverer det.':' Entur har ingen beleggsdata for disse avgangene akkurat nå.');
  $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+(rows.join('')||'<div class="msg">'+none+'</div>');
 }
 $('ref').addEventListener('click',load);
