@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Pendler</title>
 <style>
 /*
@@ -77,6 +78,15 @@ body.und .step,body.und .legend{display:none}
 .brd .mid{font-size:14px;line-height:1.6}.brd .mid .pl{color:var(--mut);white-space:nowrap}
 .brd .to{text-align:right;font-size:13px;color:var(--mut);white-space:nowrap}.brd .to b{display:block;font-size:17px;color:var(--ink)}
 .man{font:inherit;font-size:13px;border:0;background:none;color:var(--tintink);padding:6px 0 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.go{font-size:12px;line-height:1.25;color:var(--tintink);margin-top:5px;font-weight:600}.go.now{color:var(--good)}.go.no{color:var(--mut);font-weight:400}
+.row.miss>*{opacity:.45}
+.row.dead .t,.brd.dead .cd{text-decoration:line-through;color:var(--mut)}
+.cx{color:var(--late);font-weight:600;font-size:14px}
+.avv{font:inherit;font-size:12px;font-weight:600;color:var(--meh);background:light-dark(#fdeee4,#3a2618);border:0;border-radius:6px;padding:2px 7px;margin-left:4px;cursor:pointer;vertical-align:1px;line-height:1.4}
+dialog{border:0;border-radius:16px;padding:20px;max-width:min(92vw,520px);background:var(--card);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(15,20,30,.35)}
+dialog h3{margin:0 0 6px;font-size:16px}dialog p{margin:0 0 14px;font-size:15px;color:var(--mut)}
+dialog .x{font:inherit;font-weight:600;border:0;background:var(--tint);color:var(--tintink);border-radius:10px;height:44px;width:100%;cursor:pointer}
 footer{font-size:12px;color:var(--mut);padding-top:16px}
 @media(max-width:380px){.row,.legend{grid-template-columns:3.6em 1fr 1fr;gap:6px}.dep .t{font-size:19px}.opt{padding:7px}.opt .tot{font-size:18px}}
 </style>
@@ -99,14 +109,16 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
  <div class="legend"><span id="lg0"></span><span id="lg1"></span><span id="lg2"></span></div>
  <div id="list"><div class="msg">Henter sanntid fra Entur…</div></div>
  <details class="xf" id="xf">
-  <summary><span>Overgang: Bryn <b id="sA"></b> · Nat.th. <b id="sB"></b></span><span class="ed" id="ed">Endre</span></summary>
+  <summary><span>Gange <b id="sW"></b> · Overgang Bryn <b id="sA"></b> · Nat.th. <b id="sB"></b></span><span class="ed" id="ed">Endre</span></summary>
   <div class="bar">
+   <div class="step"><span id="wl">Gange</span> <button data-k="W" data-d="-1" aria-label="Kortere gangtid">−</button><b id="xW"></b><button data-k="W" data-d="1" aria-label="Lengre gangtid">+</button></div>
    <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn/Høyenhall">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn/Høyenhall">+</button></div>
    <div class="step">Nat.th. <button data-k="B" data-d="-1" aria-label="Kortere overgang Nationaltheatret">−</button><b id="xB"></b><button data-k="B" data-d="1" aria-label="Lengre overgang Nationaltheatret">+</button></div>
   </div>
  </details>
  <footer id="foot"></footer>
 </main>
+<dialog id="dlg"><div id="dlgBody"></div><button class="x" id="dlgX">Lukk</button></dialog>
 <script>
 {
 const CLIENT='magnus-pendler';
@@ -117,7 +129,7 @@ const OVERRIDE_H=3; // timer et manuelt retningsvalg huskes
 const S={kar:'karlsrud',hoy:'høyenhall',nt:'nationaltheatret',bryn:'bryn',lys:'lysaker'};
 const GEOTEXT={karlsrud:'Karlsrud',høyenhall:'Høyenhall',nationaltheatret:'Nationaltheatret',bryn:'Bryn stasjon',lysaker:'Lysaker stasjon'};
 const DIR={
- jobb:{title:'Til jobb',route:'Karlsrud → Lysaker',lg:['T-bane','Via Bryn (L1)','Via Nationaltheatret'],
+ jobb:{title:'Til jobb',route:'Karlsrud → Lysaker',lg:['T-bane','Via Bryn','Via Nationaltheatret'],
   foot:'Reisetid = avgang Karlsrud til ankomst Lysaker, inkludert venting ved bytte. Overgangstid er minste tid fra T-banen ankommer til toget går.'},
  hjem:{title:'Hjem',route:'Lysaker → Karlsrud',lg:['Tog','Via Bryn','Via Nationaltheatret'],
   foot:'Reisetid = avgang Lysaker til ankomst Karlsrud, inkludert venting ved bytte. Overgangstid er minste tid fra toget ankommer til T-banen går.'}
@@ -130,6 +142,7 @@ const UND_FOOT='Neste avganger videre fra byttepunktene. Tiden til høyre er for
 const NEAR_M=300; // GPS: så nær et byttepunkt før Underveis åpnes
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const xfer=store.get('pendler.xfer',{A:5,B:3});
+const walk={jobb:5,hjem:5,...store.get('pendler.walk',{})}; // gangtid til første holdeplass per retning
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s||'').toLowerCase().replace(/\s*\(.*?\)/g,'').replace(/\s+(stasjon|t-bane|tog)$/,'').trim();
@@ -156,19 +169,24 @@ function showDir(){
  document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
  c.lg.forEach((t,i)=>$('lg'+i).textContent=t);$('foot').textContent=(und?UND_FOOT:c.foot)+' Sanntid fra Entur (Ruter og Vy).';
  $('dJobb').setAttribute('aria-pressed',dir==='jobb');$('dHjem').setAttribute('aria-pressed',dir==='hjem');
+ showX();
 }
 document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
  if(b.dataset.dir===dir)return;dir=b.dataset.dir;
  store.set('pendler.dir',{dir,until:Date.now()+OVERRIDE_H*3600000});
- showDir();data=null;render();load();
+ showDir();data=restore();render();load();
 }));
 
 document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>{
- if(b.dataset.view===view)return;view=b.dataset.view;viewByUser=true;showDir();data=null;render();load();
+ if(b.dataset.view===view)return;view=b.dataset.view;viewByUser=true;showDir();data=restore();render();load();
 }));
-function showX(){for(const k of ['A','B']){$('x'+k).textContent=xfer[k]+' min';$('s'+k).textContent=xfer[k]+' min'}}
+function showX(){for(const k of ['A','B']){$('x'+k).textContent=xfer[k]+' min';$('s'+k).textContent=xfer[k]+' min'}
+ $('xW').textContent=$('sW').textContent=walk[dir]+' min';$('wl').textContent=dir==='jobb'?'Gange til Karlsrud':'Gange til Lysaker'}
 document.querySelectorAll('.step button').forEach(b=>b.addEventListener('click',()=>{
- const k=b.dataset.k;xfer[k]=Math.max(0,Math.min(15,xfer[k]+ +b.dataset.d));store.set('pendler.xfer',xfer);showX();render();
+ const k=b.dataset.k,d=+b.dataset.d;
+ if(k==='W'){walk[dir]=Math.max(0,Math.min(30,walk[dir]+d));store.set('pendler.walk',walk)}
+ else{xfer[k]=Math.max(0,Math.min(15,xfer[k]+d));store.set('pendler.xfer',xfer)}
+ showX();render();
 }));
 
 async function gql(query,variables){
@@ -191,37 +209,54 @@ async function stopInfo(target){
 }
 const Q=`query($ids:[String]!,$start:DateTime!,$range:Int!,$modes:[TransportMode]){
  stopPlaces(ids:$ids){ id name
-  estimatedCalls(startTime:$start,timeRange:$range,numberOfDepartures:80,whiteListedModes:$modes){
-   realtime aimedDepartureTime expectedDepartureTime __OCC__
+  estimatedCalls(startTime:$start,timeRange:$range,numberOfDepartures:80,whiteListedModes:$modes__CAN__){
+   realtime cancellation aimedDepartureTime expectedDepartureTime __OCC__ __SIT__
    quay{publicCode}
    destinationDisplay{frontText}
    serviceJourney{ id line{publicCode transportSubmode authority{name}}
     estimatedCalls{ quay{stopPlace{name}} aimedArrivalTime expectedArrivalTime aimedDepartureTime expectedDepartureTime cancellation } }
  }}}`;
-let occOK=true;
-const QO=Q.replace('__OCC__','occupancyStatus'),Q0=Q.replace('__OCC__','');
+// Valgfrie felt: slås av hvis Entur avviser dem, så resten av siden virker
+const F={occ:true,sit:true,can:true};
+const buildQ=()=>Q.replace('__OCC__',F.occ?'occupancyStatus':'')
+ .replace('__SIT__',F.sit?'situations{summary{value language} description{value language} validityPeriod{endTime}}':'')
+ .replace('__CAN__',F.can?',includeCancelledTrips:true':'');
+async function gqlFlex(vars){
+ for(let n=0;n<4;n++){
+  try{return await gql(buildQ(),vars)}catch(e){const m=e.message;
+   if(F.occ&&/occupancy/i.test(m))F.occ=false;
+   else if(F.sit&&/situation|summary|description|validity/i.test(m))F.sit=false;
+   else if(F.can&&/includeCancelled/i.test(m))F.can=false;
+   else throw e}
+ }
+ return gql(buildQ(),vars);
+}
+const txt=a=>{if(!a||!a.length)return'';const n=a.find(x=>/^(no|nb|nob|nor)$/i.test(x.language||''));return(n||a[0]).value||''};
+function sitsOf(c){const now=Date.now(),out=[];
+ for(const x of c.situations||[]){const end=x.validityPeriod?.endTime;if(end&&Date.parse(end)<now)continue;
+  const s=txt(x.summary),d=txt(x.description);if(s&&!out.some(o=>o.s===s))out.push({s,d:d===s?'':d})}
+ return out}
 // Avganger fra `from` som senere i samme tur stopper på `to`, med ankomsttid der
 async function legs(from,to,mode,startMs,rangeMin){
  const vars={ids:await stopIds(from),start:new Date(startMs).toISOString(),range:rangeMin*60,modes:[mode]};
- let d;
- if(occOK){try{d=await gql(QO,vars)}catch(e){if(!/occupancy/i.test(e.message))throw e;occOK=false}}
- if(!d)d=await gql(Q0,vars);
+ const d=await gqlFlex(vars);
  const seen=new Set(),out=[];
  for(const sp of d.stopPlaces||[])for(const c of sp.estimatedCalls||[]){
   const sj=c.serviceJourney;if(!sj||seen.has(sj.id))continue;
   const calls=sj.estimatedCalls||[];
   const i=calls.findIndex(x=>is(x.quay?.stopPlace?.name,from));if(i<0)continue;
-  const j=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,to));if(j<0||calls[j].cancellation)continue;
+  const j=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,to));if(j<0)continue;
   seen.add(sj.id);
-  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),occ:c.occupancyStatus,plat:c.quay?.publicCode});
+  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),occ:c.occupancyStatus,plat:c.quay?.publicCode,
+   depCancel:!!c.cancellation,cancelled:!!(c.cancellation||calls[j].cancellation),sits:sitsOf(c)});
  }
  return out.sort((a,b)=>a.dep-b.dep);
 }
 // Slår sammen to lister fra samme startsted: én rad per tur, med ankomst ved hvert byttepunkt
 function joinRows(la,lb){
  const m=new Map();
- for(const x of la)m.set(x.id,{...x,arrA:x.arr});
- for(const x of lb){const r=m.get(x.id);if(r)r.arrB=x.arr;else m.set(x.id,{...x,arrB:x.arr})}
+ for(const x of la)m.set(x.id,{...x,arrA:x.arr,cA:x.cancelled});
+ for(const x of lb){const r=m.get(x.id);if(r){r.arrB=x.arr;r.cB=x.cancelled}else m.set(x.id,{...x,arrB:x.arr,cB:x.cancelled})}
  return [...m.values()].sort((a,b)=>a.dep-b.dep);
 }
 async function fetchJobb(now){
@@ -248,12 +283,16 @@ async function fetchBoard(now){
  return{board:true,by};
 }
 const key=()=>dir+':'+view;
-let data=null,err=null,busy=false;
+// Sist hentede data vises med en gang ved åpning (inntil 30 min gammel), mens nye hentes
+const DATEK=new Set(['dep','arr','arrA','arrB','at']);
+function revive(o){if(Array.isArray(o))return o.map(revive);if(o&&typeof o==='object'){for(const k in o)o[k]=DATEK.has(k)&&typeof o[k]==='string'?new Date(o[k]):revive(o[k])}return o}
+function restore(){const c=store.get('pendler.last.'+key(),null);if(!c||Date.now()-Date.parse(c.at)>30*60000)return null;const d=revive(c);d.stale=true;return d}
+let data=restore(),err=null,busy=false;
 async function load(){
  if(busy)return;busy=true;$('upd').textContent='henter…';const want=key();
  try{
   const d=await(view==='und'?fetchBoard:dir==='jobb'?fetchJobb:fetchHjem)(Date.now());
-  if(want===key()){data={...d,key:want,at:new Date()};err=null}
+  if(want===key()){data={...d,key:want,at:new Date()};err=null;store.set('pendler.last.'+want,data)}
  }catch(e){if(want===key())err=e}
  busy=false;render();
  if(want!==key())load();
@@ -264,16 +303,22 @@ const P=x=>`<g transform="translate(${x} 0)"><circle cx="4.5" cy="3" r="2.4"/><p
 function occIcon(o){const m=OCC[o];if(!m)return'';const n=Math.min(m[0],3);let g='';
  for(let i=0;i<3;i++)g+=`<g fill="${i<n?'currentColor':'none'}" stroke="currentColor" stroke-width="1">${P(i*10.5)}</g>`;
  return`<span class="occ o${m[0]}" role="img" aria-label="${m[1]}" title="${m[1]}"><svg viewBox="0 0 31 13">${g}</svg></span>`}
-function best(list,ready){let b=null;for(const t of list)if(t.dep>=ready&&(!b||t.arr<b.arr))b=t;return b}
+function best(list,ready){let b=null;for(const t of list)if(!t.cancelled&&t.dep>=ready&&(!b||t.arr<b.arr))b=t;return b}
+// Avvik: knapp per avgang, teksten vises i et vindu ved trykk
+let SITS=[];
+function avv(...lists){const all=[];for(const l of lists)for(const x of l||[])if(!all.some(o=>o.s===x.s))all.push(x);
+ if(!all.length)return'';SITS.push(all);return`<button class="avv" data-s="${SITS.length-1}" aria-label="Vis avviksmelding">Avvik</button>`}
 function opt(r,arrX,list,x,badge){
  if(!arrX)return{skip:true};
+ if(r.depCancel)return{dead:true};
  const t=best(list,new Date(+arrX+x*60000));if(!t)return null;
  return{t,badge,wait:mins(t.dep-arrX),total:mins(t.arr-r.dep)};
 }
 function cell(o,other,place){
- if(o&&o.skip)return`<div class="opt"><span class="none">Stopper ikke på ${esc(place)}</span></div>`;
+ if(o&&o.dead)return'<div class="opt"><span class="cx">Innstilt</span></div>';
+ if(o&&o.skip)return`<div class="opt"><span class="none">${o.cx?'Kjører ikke til':'Stopper ikke på'} ${esc(place)}</span></div>`;
  if(!o)return'<div class="opt"><span class="none">Ingen forbindelse i datavinduet</span></div>';
- const ok=other&&!other.skip;
+ const ok=other&&!other.skip&&!other.dead;
  const isBest=ok?o.total<=other.total:true;
  const d=ok&&o.total>other.total?`<div class="diff">+${o.total-other.total} min</div>`:'';
  const late=o.t.depLate>0?` <span class="late">+${o.t.depLate}</span>`:'';
@@ -281,18 +326,23 @@ function cell(o,other,place){
  const g=o.total<30?'good':o.total<=35?'ok':'meh';
  return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>${d}
   <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
-  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)} ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
+  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
 }
 function render(){
- $('upd').textContent=busy?'henter…':data&&data.key===key()?'oppdatert '+hm(data.at):(err?'feil – prøv igjen':'henter…');
+ SITS=[];
+ $('upd').textContent=busy&&data&&data.stale?'viser '+hm(data.at)+' · henter…':busy?'henter…':data&&data.key===key()?'oppdatert '+hm(data.at):(err?'feil – prøv igjen':'henter…');
  if(!data||data.key!==key()){
   $('list').innerHTML=err?'<div class="msg err">Klarte ikke hente data:\n'+esc(err.message)+'</div>':'<div class="msg">Henter sanntid fra Entur…</div>';return}
  if(data.board)return renderBoard();
  const now=Date.now(),[pA,pB]=dir==='jobb'?['Høyenhall','Nationaltheatret']:['Bryn','Nationaltheatret'];
  const rows=data.rows.filter(r=>r.dep>=now-30000&&r.dep<=now+HORIZON*60000).map(r=>{
-  const a=opt(r,r.arrA,data.nextA,xfer.A,data.badgeA),b=opt(r,r.arrB,data.nextB,xfer.B,data.badgeB);
-  const late=r.depLate>0?`<s class="late">+${r.depLate} min</s>`:'';
-  return`<div class="row"><div class="dep"><div class="t">${esc(hm(r.dep))}${late}</div><span class="badge${data.rowMode==='rail'?' r':''}">${esc(r.line?.publicCode)}</span>${occIcon(r.occ)}</div>${cell(a,b,pA)}${cell(b,a,pB)}</div>`;
+  const a=r.cA&&!r.depCancel?{skip:true,cx:true}:opt(r,r.arrA,data.nextA,xfer.A,data.badgeA);
+  const b=r.cB&&!r.depCancel?{skip:true,cx:true}:opt(r,r.arrB,data.nextB,xfer.B,data.badgeB);
+  const late=r.depLate>0&&!r.depCancel?`<s class="late">+${r.depLate} min</s>`:'';
+  const left=mins(r.dep-now)-walk[dir];
+  const go=r.depCancel?'':left<0?'<div class="go no">rekker ikke</div>':left===0?'<div class="go now">gå nå</div>':`<div class="go">gå om ${left} min</div>`;
+  const cls=r.depCancel?' dead':left<0?' miss':'';
+  return`<div class="row${cls}"><div class="dep"><div class="t">${esc(hm(r.dep))}${late}</div><span class="badge${data.rowMode==='rail'?' r':''}">${esc(r.line?.publicCode)}</span>${occIcon(r.occ)}${avv(r.sits)}${go}</div>${cell(a,b,pA)}${cell(b,a,pB)}</div>`;
  });
  const none=dir==='jobb'?'Ingen T-baneavganger mot sentrum den neste timen.':'Ingen togavganger østover fra Lysaker den neste timen.';
  setFoot([...data.rows,...data.nextA,...data.nextB]);
@@ -305,11 +355,11 @@ function setFoot(list){
 function renderBoard(){
  const now=Date.now(),b=BOARD[dir],rail=b.mode==='rail';
  const item=(t,dest)=>{
-  const m=mins(t.dep-now),late=t.depLate>0?` <span class="late">+${t.depLate}</span>`:'';
+  const m=mins(t.dep-now),late=t.depLate>0&&!t.cancelled?` <span class="late">+${t.depLate}</span>`:'';
   const pl=t.plat?`<span class="pl">${rail?'Spor':'Plattform'} ${esc(t.plat)}</span>`:'';
-  return`<div class="brd"><div class="cd">${m<=0?'nå':m+' min'}<small>${esc(hm(t.dep))}</small></div>
-   <div class="mid"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span>${occIcon(t.occ)}${late} ${pl}</div>
-   <div class="to">${dest}<b>${esc(hm(t.arr))}</b></div></div>`};
+  return`<div class="brd${t.cancelled?' dead':''}"><div class="cd">${m<=0?'nå':m+' min'}<small>${esc(hm(t.dep))}</small></div>
+   <div class="mid"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span>${occIcon(t.occ)}${avv(t.sits)}${late} ${pl}</div>
+   <div class="to">${t.cancelled?'<span class="cx">Innstilt</span>':`${dest}<b>${esc(hm(t.arr))}</b>`}</div></div>`};
  const sec=(k)=>{
   const list=(data.by[k]||[]).filter(t=>t.dep>=now-30000).slice(0,8);
   return`<section class="sec"><h2>Fra ${esc(b.from[k][1])}${near===k?'<small>nær deg</small>':''}</h2>`+
@@ -336,19 +386,25 @@ async function applyGps(){
  if(gpsBusy||document.hidden)return;gpsBusy=true;
  try{
   const k=await gpsCheck(),was=near;near=k;
-  if(k&&view!=='und'&&!viewByUser){view='und';showDir();data=null;render();load()}
-  else if(!k&&was&&view==='und'&&!viewByUser){view='plan';showDir();data=null;render();load()}
+  if(k&&view!=='und'&&!viewByUser){view='und';showDir();data=restore();render();load()}
+  else if(!k&&was&&view==='und'&&!viewByUser){view='plan';showDir();data=restore();render();load()}
   else if(k!==was)render();
  }finally{gpsBusy=false}
 }
 $('upd').addEventListener('click',load);
+$('list').addEventListener('click',e=>{const b=e.target.closest('.avv');if(!b)return;const l=SITS[+b.dataset.s]||[];
+ $('dlgBody').innerHTML=l.map(x=>`<h3>${esc(x.s)}</h3>${x.d?`<p>${esc(x.d)}</p>`:'<p></p>'}`).join('');
+ try{$('dlg').showModal()}catch{$('dlg').setAttribute('open','')}});
+$('dlgX').addEventListener('click',()=>{try{$('dlg').close()}catch{$('dlg').removeAttribute('open')}});
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlgX').click()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('xf').addEventListener('toggle',()=>{$('ed').textContent=$('xf').open?'Lukk':'Endre'});
-$('man').addEventListener('click',()=>{try{localStorage.removeItem('pendler.dir')}catch{}const d=autoDir();if(d!==dir){dir=d;data=null}showDir();render();load()});
+$('man').addEventListener('click',()=>{try{localStorage.removeItem('pendler.dir')}catch{}const d=autoDir();if(d!==dir){dir=d;data=restore()}showDir();render();load()});
 // Kort tur ut av appen beholder visningen; etter 10 min åpnes den på nytt etter klokka/GPS
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){hiddenAt=Date.now();return}
- if(Date.now()-hiddenAt>10*60000){const d=curDir();near=null;viewByUser=false;if(d!==dir||view!=='plan'){dir=d;view='plan';showDir();data=null}}
+ if(Date.now()-hiddenAt>10*60000){const d=curDir();near=null;viewByUser=false;if(d!==dir||view!=='plan'){dir=d;view='plan';showDir();data=restore()}}
  load();applyGps();
 });
 let tick=0;setInterval(()=>{tick++;if(!document.hidden&&(view==='und'||tick%2===0))load();if(tick%4===0)applyGps()},15000);
