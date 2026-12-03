@@ -17,13 +17,13 @@ VOICE: rolig og presis, som en avgangstavle man leser på to sekunder
 IDEA: perrongskjermen – store tider, linjemerker, forsinkelser i farge
 PICTURE: selve avgangslista; hver avgang med to alternativer ved siden av hverandre
 COLOUR: hvit/nesten svart, T-bane-oransje for metro, togblå for tog, rød for forsinkelse;
- reisetid grønn <30, gul 30–35, oransje >35; mørk ramme = raskest av de to
+ reisetid grønn <30, gul 30–35, oransje >35; dempet blågrå ramme = raskest av de to
 TYPE: systemfont, tabulære tall, fire størrelser
 */
 :root{color-scheme:light dark;
  --bg:light-dark(#f6f7f9,#121417);--card:light-dark(#fff,#1c1f24);--ink:light-dark(#22272e,#eef0f3);
  --mut:light-dark(#6a717c,#9aa3af);--track:light-dark(#eaecf0,#1c1f24);--on:light-dark(#fff,#2c313a);
- --tint:light-dark(#e6ecf7,#232c3d);--tintink:light-dark(#24467f,#c6d4f2);--line:light-dark(#e3e6ea,#2a2f36);
+ --tint:light-dark(#e6ecf7,#232c3d);--best:light-dark(#a9b7cf,#5b6984);--tintink:light-dark(#24467f,#c6d4f2);--line:light-dark(#e3e6ea,#2a2f36);
  --metro:#ec700c;--rail:#2257c6;--good:light-dark(#0b6b3a,#5fd39a);--ok:light-dark(#8a6200,#f2c94c);--meh:light-dark(#b8420a,#ff8a50);--late:light-dark(#c4161c,#ff6b6b)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);
@@ -47,8 +47,8 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .dep .t s{font-size:13px;color:var(--late);font-weight:400;display:block;text-decoration:none}
 .badge{display:inline-block;min-width:22px;padding:1px 6px;border-radius:6px;color:#fff;font-size:12px;font-weight:600;text-align:center;background:var(--metro);margin-top:4px}
 .badge.r{background:var(--rail)}
-.opt{background:var(--card);border-radius:12px;padding:8px 10px;border:2px solid transparent}
-.opt.best{border-color:var(--ink)}
+.opt{background:var(--card);border-radius:12px;padding:8px 10px;border:1.5px solid transparent}
+.opt.best{border-color:var(--best)}
 .tot.good{color:var(--good)}.tot.ok{color:var(--ok)}.tot.meh{color:var(--meh)}
 .opt .tot{font-size:20px;font-weight:600;white-space:nowrap}
 .opt .arr{font-size:14px;white-space:nowrap}
