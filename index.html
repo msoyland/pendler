@@ -73,16 +73,15 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .chips button[aria-pressed=true]{background:var(--tint);color:var(--tintink);font-weight:600}
 body.und .step,body.und .legend{display:none}
 .sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:600;color:var(--good);font-size:13px;margin-left:6px}
-.brd{display:grid;grid-template-columns:6.9em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.brd{display:grid;grid-template-columns:4.8em minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
 .brd .cd{font-size:22px;font-weight:600;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
-.brd .cd small s{color:var(--mut)}
-.brd .mid{font-size:14px;display:grid;grid-template-columns:3em 3.9em 32px auto;gap:5px;align-items:center;justify-content:start}
-.brd .mid .badge{display:block;margin:0;padding:1px 4px}.brd .mid .occ{margin:0}.brd .mid .avv{margin:0;grid-column:1/-1;justify-self:start}
+.brd .cd small.late{color:var(--late)}
+.brd .mid{font-size:14px;display:grid;grid-template-columns:3em 3.9em 32px;gap:5px;align-items:center;justify-content:start}
+.brd .mid.m{grid-template-columns:3em 32px}
+.brd .mid .badge{display:block;margin:0;padding:1px 4px}.brd .mid .occ{margin:0}
 .brd .mid .pl{color:var(--mut);white-space:nowrap}
-.brd .mid.m{grid-template-columns:3em 5.9em 32px auto}
-.ls{display:none}
-@media(max-width:385px){.brd .mid.m{grid-template-columns:3em 3.4em 32px auto}.lw{display:none}.ls{display:inline}}
-.brd .to{text-align:right;font-size:13px;color:var(--mut);white-space:nowrap}.brd .to b{display:block;font-size:17px;color:var(--ink)}
+.brd .to{text-align:right;font-size:13px;color:var(--mut);white-space:nowrap;line-height:1.3}.brd .to b{display:block;font-size:15px;font-weight:600;color:var(--ink)}
+.brd .xl{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mut)}.brd .xl s{color:var(--mut)}.brd .xl .avv{margin:0}
 .man{font:inherit;font-size:13px;border:0;background:none;color:var(--tintink);padding:6px 0 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .go{font-size:12px;line-height:1.25;color:var(--tintink);margin-top:5px;font-weight:600}.go.now{color:var(--good)}.go.no{color:var(--mut);font-weight:400}
 .row.miss>*{opacity:.45}
@@ -360,11 +359,15 @@ function setFoot(list){
 function renderBoard(){
  const now=Date.now(),b=BOARD[dir],rail=b.mode==='rail';
  const item=(t,dest)=>{
-  const m=mins(t.dep-now),late=t.depLate>0&&!t.cancelled?` <span class="late">+${t.depLate}</span>`:'';
-  const pl=t.plat?`<span class="pl">${rail?'Spor':'<span class="lw">Plattform</span><span class="ls" title="Plattform">Pl.</span>'} ${esc(t.plat)}</span>`:'';
-  return`<div class="brd${t.cancelled?' dead':''}"><div class="cd">${m<=0?'nå':m+' min'}<small>${t.depLate>0&&!t.cancelled&&t.aim?`<s>${esc(hm(t.aim))}</s> <span class="late">${esc(hm(t.dep))} +${t.depLate}</span>`:esc(hm(t.dep))+late}</small></div>
-   <div class="mid${rail?'':' m'}"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span><span>${pl}</span><span>${occIcon(t.occ)}</span>${avv(t.sits)}</div>
-   <div class="to">${t.cancelled?'<span class="cx">Innstilt</span>':`${dest}<b>${esc(hm(t.arr))}</b>`}</div></div>`};
+  const m=mins(t.dep-now);
+  // Spor vises bare for tog; T-banen går alltid fra samme plattform i samme retning
+  const pl=rail?`<span class="pl">${t.plat?'Spor '+esc(t.plat):''}</span>`:'';
+  const delayed=t.depLate>0&&!t.cancelled,a=avv(t.sits);
+  // Forsinkelse og avvik på egen linje under raden, så venstre kolonne holder seg smal
+  const xl=delayed||a?`<div class="xl">${delayed?`<span><span class="late">+${t.depLate} min</span>${t.aim?` · rutetid <s>${esc(hm(t.aim))}</s>`:''}</span>`:''}${a}</div>`:'';
+  return`<div class="brd${t.cancelled?' dead':''}"><div class="cd">${m<=0?'nå':m+' min'}<small${delayed?' class="late"':''}>${esc(hm(t.dep))}</small></div>
+   <div class="mid${rail?'':' m'}"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span>${pl}<span>${occIcon(t.occ)}</span></div>
+   <div class="to">${t.cancelled?'<span class="cx">Innstilt</span>':`${dest}<b>${esc(hm(t.arr))}</b>`}</div>${xl}</div>`};
  const sec=(k)=>{
   const list=(data.by[k]||[]).filter(t=>t.dep>=now-30000).slice(0,8);
   return`<section class="sec"><h2>Fra ${esc(b.from[k][1])}${near===k?'<small>nær deg</small>':''}</h2>`+
