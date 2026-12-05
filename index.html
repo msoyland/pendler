@@ -49,7 +49,8 @@ body.und .xf{display:none}
 .step b{min-width:3.2em;text-align:center}
 main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .legend{display:grid;grid-template-columns:4.4em 1fr 1fr;gap:8px;font-size:13px;color:var(--mut);padding:8px 0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
-.row{display:grid;grid-template-columns:4.4em 1fr 1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
+.row{display:grid;grid-template-columns:4.4em 1fr 1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);align-items:stretch}
+.row>.dep{align-self:start}
 .dep .t{font-size:22px;font-weight:600;line-height:1.1}
 .dep .t s{font-size:13px;color:var(--late);font-weight:400;display:block;text-decoration:none}
 .badge{display:inline-block;min-width:22px;padding:1px 6px;border-radius:6px;color:#fff;font-size:12px;font-weight:600;text-align:center;background:var(--metro);margin-top:4px}
@@ -60,7 +61,6 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .opt .tot{font-size:20px;font-weight:600;white-space:nowrap}
 .opt .arr{font-size:14px;white-space:nowrap}
 .opt .meta{font-size:13px;color:var(--mut)}
-.opt .diff{font-size:13px;color:var(--mut);font-weight:600}
 .late{color:var(--late)}
 .occ{display:inline-flex;vertical-align:-2px;margin-left:4px}.occ svg{width:30px;height:13px;display:block}
 .occ.o1{color:var(--good)}.occ.o2{color:var(--ok)}.occ.o3{color:var(--meh)}.occ.o4{color:var(--late)}
@@ -322,11 +322,10 @@ function cell(o,other,place){
  if(!o)return'<div class="opt"><span class="none">Ingen forbindelse i datavinduet</span></div>';
  const ok=other&&!other.skip&&!other.dead;
  const isBest=ok?o.total<=other.total:true;
- const d=ok&&o.total>other.total?`<div class="diff">+${o.total-other.total} min</div>`:'';
  const late=o.t.depLate>0?` <span class="late">+${o.t.depLate}</span>`:'';
  const dest=dir==='jobb'?'Lysaker':'Karlsrud';
  const g=o.total<=30?'good':o.total<=35?'ok':'meh';
- return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>${d}
+ return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>
   <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
   <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
 }
