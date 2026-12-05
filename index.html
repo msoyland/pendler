@@ -75,7 +75,9 @@ body.und .step,body.und .legend{display:none}
 .sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:600;color:var(--good);font-size:13px;margin-left:6px}
 .brd{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
 .brd .cd{font-size:22px;font-weight:600;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
-.brd .mid{font-size:14px;line-height:1.6}.brd .mid .pl{color:var(--mut);white-space:nowrap}
+.brd .mid{font-size:14px;display:grid;grid-template-columns:3.4em 32px auto auto;gap:6px;align-items:center;justify-content:start}
+.brd .mid .badge{display:block;margin:0;padding:1px 4px}.brd .mid .occ{margin:0}.brd .mid .avv{margin:0}
+.brd .mid .pl{color:var(--mut);white-space:nowrap}
 .brd .to{text-align:right;font-size:13px;color:var(--mut);white-space:nowrap}.brd .to b{display:block;font-size:17px;color:var(--ink)}
 .man{font:inherit;font-size:13px;border:0;background:none;color:var(--tintink);padding:6px 0 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .go{font-size:12px;line-height:1.25;color:var(--tintink);margin-top:5px;font-weight:600}.go.now{color:var(--good)}.go.no{color:var(--mut);font-weight:400}
@@ -357,8 +359,8 @@ function renderBoard(){
  const item=(t,dest)=>{
   const m=mins(t.dep-now),late=t.depLate>0&&!t.cancelled?` <span class="late">+${t.depLate}</span>`:'';
   const pl=t.plat?`<span class="pl">${rail?'Spor':'Plattform'} ${esc(t.plat)}</span>`:'';
-  return`<div class="brd${t.cancelled?' dead':''}"><div class="cd">${m<=0?'nå':m+' min'}<small>${esc(hm(t.dep))}</small></div>
-   <div class="mid"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span>${occIcon(t.occ)}${avv(t.sits)}${late} ${pl}</div>
+  return`<div class="brd${t.cancelled?' dead':''}"><div class="cd">${m<=0?'nå':m+' min'}<small>${esc(hm(t.dep))}${late}</small></div>
+   <div class="mid"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span><span>${occIcon(t.occ)}</span><span>${pl}</span>${avv(t.sits)}</div>
    <div class="to">${t.cancelled?'<span class="cx">Innstilt</span>':`${dest}<b>${esc(hm(t.arr))}</b>`}</div></div>`};
  const sec=(k)=>{
   const list=(data.by[k]||[]).filter(t=>t.dep>=now-30000).slice(0,8);
