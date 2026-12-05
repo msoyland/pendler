@@ -116,7 +116,7 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
  <div class="legend"><span id="lg0"></span><span id="lg1"></span><span id="lg2"></span></div>
  <div id="list"><div class="msg">Henter sanntid fra Entur…</div></div>
  <details class="xf" id="xf">
-  <summary><span>Gange <b id="sW"></b> · Overgang Bryn <b id="sA"></b> · Nat.th. <b id="sB"></b></span><span class="ed" id="ed">Endre</span></summary>
+  <summary><span>Gange <b id="sW"></b> · Minste overgang Bryn <b id="sA"></b> · Nat.th. <b id="sB"></b></span><span class="ed" id="ed">Endre</span></summary>
   <div class="bar">
    <div class="step"><span id="wl">Gange</span> <button data-k="W" data-d="-1" aria-label="Kortere gangtid">−</button><b id="xW"></b><button data-k="W" data-d="1" aria-label="Lengre gangtid">+</button></div>
    <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn/Høyenhall">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn/Høyenhall">+</button></div>
@@ -137,9 +137,9 @@ const S={kar:'karlsrud',hoy:'høyenhall',nt:'nationaltheatret',bryn:'bryn',lys:'
 const GEOTEXT={karlsrud:'Karlsrud',høyenhall:'Høyenhall',nationaltheatret:'Nationaltheatret',bryn:'Bryn stasjon',lysaker:'Lysaker stasjon'};
 const DIR={
  jobb:{title:'Til jobb',route:'Karlsrud → Lysaker',lg:['T-bane','Via Bryn','Via Nationaltheatret'],
-  foot:'Reisetid = avgang Karlsrud til ankomst Lysaker, inkludert venting ved bytte. Overgangstid er minste tid fra T-banen ankommer til toget går.'},
+  foot:'Reisetid = avgang Karlsrud til ankomst Lysaker, inkludert tiden ved bytte. «Overgang» på kortet er tiden du faktisk får; minste overgang stiller du inn nederst.'},
  hjem:{title:'Hjem',route:'Lysaker → Karlsrud',lg:['Tog','Via Bryn','Via Nationaltheatret'],
-  foot:'Reisetid = avgang Lysaker til ankomst Karlsrud, inkludert venting ved bytte. Overgangstid er minste tid fra toget ankommer til T-banen går.'}
+  foot:'Reisetid = avgang Lysaker til ankomst Karlsrud, inkludert tiden ved bytte. «Overgang» på kortet er tiden du faktisk får; minste overgang stiller du inn nederst.'}
 };
 // Underveis: avganger videre fra byttepunktene i valgt retning, i den rekkefølgen du passerer dem
 const BOARD={
@@ -332,7 +332,7 @@ function cell(o,other,place){
  const g=o.total<=30?'good':o.total<=35?'ok':'meh';
  return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>
   <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
-  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · venter ${o.wait} min</div></div>`;
+  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · overgang ${o.wait} min</div></div>`;
 }
 function render(){
  SITS=[];
