@@ -73,11 +73,15 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .chips button[aria-pressed=true]{background:var(--tint);color:var(--tintink);font-weight:600}
 body.und .step,body.und .legend{display:none}
 .sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:600;color:var(--good);font-size:13px;margin-left:6px}
-.brd{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.brd{display:grid;grid-template-columns:6.9em minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
 .brd .cd{font-size:22px;font-weight:600;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
-.brd .mid{font-size:14px;display:grid;grid-template-columns:3.4em 32px auto auto;gap:6px;align-items:center;justify-content:start}
-.brd .mid .badge{display:block;margin:0;padding:1px 4px}.brd .mid .occ{margin:0}.brd .mid .avv{margin:0}
+.brd .cd small s{color:var(--mut)}
+.brd .mid{font-size:14px;display:grid;grid-template-columns:3em 3.9em 32px auto;gap:5px;align-items:center;justify-content:start}
+.brd .mid .badge{display:block;margin:0;padding:1px 4px}.brd .mid .occ{margin:0}.brd .mid .avv{margin:0;grid-column:1/-1;justify-self:start}
 .brd .mid .pl{color:var(--mut);white-space:nowrap}
+.brd .mid.m{grid-template-columns:3em 5.9em 32px auto}
+.ls{display:none}
+@media(max-width:385px){.brd .mid.m{grid-template-columns:3em 3.4em 32px auto}.lw{display:none}.ls{display:inline}}
 .brd .to{text-align:right;font-size:13px;color:var(--mut);white-space:nowrap}.brd .to b{display:block;font-size:17px;color:var(--ink)}
 .man{font:inherit;font-size:13px;border:0;background:none;color:var(--tintink);padding:6px 0 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .go{font-size:12px;line-height:1.25;color:var(--tintink);margin-top:5px;font-weight:600}.go.now{color:var(--good)}.go.no{color:var(--mut);font-weight:400}
@@ -249,7 +253,7 @@ async function legs(from,to,mode,startMs,rangeMin){
   const i=calls.findIndex(x=>is(x.quay?.stopPlace?.name,from));if(i<0)continue;
   const j=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,to));if(j<0)continue;
   seen.add(sj.id);
-  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),occ:c.occupancyStatus,plat:c.quay?.publicCode,
+  out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),aim:c.aimedDepartureTime?new Date(c.aimedDepartureTime):null,depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),occ:c.occupancyStatus,plat:c.quay?.publicCode,
    depCancel:!!c.cancellation,cancelled:!!(c.cancellation||calls[j].cancellation),sits:sitsOf(c)});
  }
  return out.sort((a,b)=>a.dep-b.dep);
@@ -286,7 +290,7 @@ async function fetchBoard(now){
 }
 const key=()=>dir+':'+view;
 // Sist hentede data vises med en gang ved åpning (inntil 30 min gammel), mens nye hentes
-const DATEK=new Set(['dep','arr','arrA','arrB','at']);
+const DATEK=new Set(['dep','aim','arr','arrA','arrB','at']);
 function revive(o){if(Array.isArray(o))return o.map(revive);if(o&&typeof o==='object'){for(const k in o)o[k]=DATEK.has(k)&&typeof o[k]==='string'?new Date(o[k]):revive(o[k])}return o}
 function restore(){const c=store.get('pendler.last.'+key(),null);if(!c||Date.now()-Date.parse(c.at)>30*60000)return null;const d=revive(c);d.stale=true;return d}
 let data=restore(),err=null,busy=false;
@@ -357,9 +361,9 @@ function renderBoard(){
  const now=Date.now(),b=BOARD[dir],rail=b.mode==='rail';
  const item=(t,dest)=>{
   const m=mins(t.dep-now),late=t.depLate>0&&!t.cancelled?` <span class="late">+${t.depLate}</span>`:'';
-  const pl=t.plat?`<span class="pl">${rail?'Spor':'Plattform'} ${esc(t.plat)}</span>`:'';
-  return`<div class="brd${t.cancelled?' dead':''}"><div class="cd">${m<=0?'nå':m+' min'}<small>${esc(hm(t.dep))}${late}</small></div>
-   <div class="mid"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span><span>${occIcon(t.occ)}</span><span>${pl}</span>${avv(t.sits)}</div>
+  const pl=t.plat?`<span class="pl">${rail?'Spor':'<span class="lw">Plattform</span><span class="ls" title="Plattform">Pl.</span>'} ${esc(t.plat)}</span>`:'';
+  return`<div class="brd${t.cancelled?' dead':''}"><div class="cd">${m<=0?'nå':m+' min'}<small>${t.depLate>0&&!t.cancelled&&t.aim?`<s>${esc(hm(t.aim))}</s> <span class="late">${esc(hm(t.dep))} +${t.depLate}</span>`:esc(hm(t.dep))+late}</small></div>
+   <div class="mid${rail?'':' m'}"><span class="badge${rail?' r':''}">${esc(t.line?.publicCode||'')}</span><span>${pl}</span><span>${occIcon(t.occ)}</span>${avv(t.sits)}</div>
    <div class="to">${t.cancelled?'<span class="cx">Innstilt</span>':`${dest}<b>${esc(hm(t.arr))}</b>`}</div></div>`};
  const sec=(k)=>{
   const list=(data.by[k]||[]).filter(t=>t.dep>=now-30000).slice(0,8);
