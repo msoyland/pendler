@@ -61,6 +61,7 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .opt .tot{font-size:20px;font-weight:600;white-space:nowrap}
 .opt .arr{font-size:14px;white-space:nowrap}
 .opt .meta{font-size:13px;color:var(--mut)}.opt .meta .late{font-weight:600}
+.opt .nx{font-size:12px;color:var(--mut);margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
 .late{color:var(--late)}
 .occ{display:inline-flex;vertical-align:-2px;margin-left:4px}.occ svg{width:30px;height:13px;display:block}
 .occ.o1{color:var(--good)}.occ.o2{color:var(--ok)}.occ.o3{color:var(--meh)}.occ.o4{color:var(--late)}
@@ -350,7 +351,9 @@ function opt(r,arrX,list,x,badge){
  if(!arrX)return{skip:true};
  if(r.depCancel)return{dead:true};
  const t=best(list,new Date(+arrX+x*60000));if(!t)return null;
- return{t,badge,wait:mins(t.dep-arrX),total:mins(t.arr-r.dep)};
+ // Neste avgang etter den valgte: reserven hvis du ikke rekker byttet
+ const nx=list.filter(u=>!u.cancelled&&u.dep>t.dep).sort((a,b)=>a.dep-b.dep)[0]||null;
+ return{t,nx,badge,wait:mins(t.dep-arrX),total:mins(t.arr-r.dep)};
 }
 function cell(o,other,place){
  if(o&&o.dead)return'<div class="opt"><span class="cx">Innstilt</span></div>';
@@ -363,7 +366,7 @@ function cell(o,other,place){
  const g=o.total<=30?'good':o.total<=35?'ok':'meh';
  return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>
   <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
-  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · overgang ${o.wait} min</div></div>`;
+  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · overgang ${o.wait} min</div>${o.nx?`<div class="nx">Neste: ${esc(o.nx.line?.publicCode&&o.nx.line.publicCode!==o.t.line?.publicCode?o.nx.line.publicCode+' ':'')}${esc(hm(o.nx.dep))} → ${esc(hm(o.nx.arr))}</div>`:''}</div>`;
 }
 function render(){
  SITS=[];
