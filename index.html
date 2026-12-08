@@ -250,7 +250,8 @@ function sitsOf(c){const now=Date.now(),out=[];
  return out}
 // Avganger fra `from` som senere i samme tur stopper på `to`, med ankomsttid der
 async function legs(from,to,mode,startMs,rangeMin){
- const vars={ids:await stopIds(from),start:new Date(startMs).toISOString(),range:rangeMin*60,modes:[mode]};
+ // Entur krever heltall sekunder; vinduet kan bli et desimaltall når en festet reise forlenger det
+ const vars={ids:await stopIds(from),start:new Date(Math.floor(startMs)).toISOString(),range:Math.ceil(rangeMin)*60,modes:[mode]};
  const d=await gqlFlex(vars);
  const seen=new Set(),out=[];
  for(const sp of d.stopPlaces||[])for(const c of sp.estimatedCalls||[]){
