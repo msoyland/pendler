@@ -366,7 +366,7 @@ function cell(o,other,place){
  const g=o.total<=30?'good':o.total<=35?'ok':'meh';
  return`<div class="opt${isBest?' best':''}"><div class="tot ${g}">${o.total} min</div>
   <div class="arr">${dest} ${esc(hm(o.t.arr))}</div>
-  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · overgang ${o.wait} min</div>${o.nx?`<div class="nx">Neste: ${esc(o.nx.line?.publicCode&&o.nx.line.publicCode!==o.t.line?.publicCode?o.nx.line.publicCode+' ':'')}${esc(hm(o.nx.dep))} → ${esc(hm(o.nx.arr))}</div>`:''}</div>`;
+  <div class="meta"><span class="badge ${o.badge}">${esc(o.t.line?.publicCode||'')}</span>${occIcon(o.t.occ)}${avv(o.t.sits)} ${esc(hm(o.t.dep))}${late} · overgang ${o.wait} min</div>${o.nx?`<div class="nx">Neste ${esc(o.nx.line?.publicCode&&o.nx.line.publicCode!==o.t.line?.publicCode?o.nx.line.publicCode+' ':'')}${esc(hm(o.nx.dep))}</div>`:''}</div>`;
 }
 function render(){
  SITS=[];
