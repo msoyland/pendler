@@ -103,10 +103,42 @@ dialog .x{font:inherit;font-weight:600;border:0;background:var(--tint);color:var
 .warn{font-size:13px;color:var(--late);font-weight:600;margin-top:6px}
 footer{font-size:12px;color:var(--mut);padding-top:16px}
 @media(max-width:380px){.row,.legend{grid-template-columns:3.6em 1fr 1fr;gap:6px}.dep .t{font-size:19px}.opt{padding:7px}.opt .tot{font-size:18px}}
+/* ---------- Juletema (1. des–6. jan), styrke 1–3 via glidebryter ----------
+   Fargekodene beholder betydningen, men får juletoner: grangrønn, gull, kobber, tyttebærrød. */
+body[data-jul]{--good:light-dark(#1e6a45,#72d1a0);--ok:light-dark(#8d6400,#efc65a);--meh:light-dark(#b0501a,#ff9b5e);--late:light-dark(#b3122e,#ff6f80);
+ --tint:light-dark(#f7e3e1,#3b2023);--tintink:light-dark(#8e1b2c,#ffc3ca);--best:light-dark(#c39a3e,#d6b25a)}
+body[data-jul="2"],body[data-jul="3"]{--bg:light-dark(#f8f4ee,#0e1714);--card:light-dark(#fffdf9,#16221e);--track:light-dark(#efe6dc,#16221e);
+ --on:light-dark(#fffdf9,#24342d);--line:light-dark(#ebe0d3,#24342c);--mut:light-dark(#6f6a64,#9fb0a8)}
+header,main{position:relative;z-index:1}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;display:none}
+body[data-jul="2"] #snow,body[data-jul="3"] #snow{display:block}
+.garl{display:none;height:28px;margin:-8px -16px 6px}.garl svg{display:block;width:100%;height:28px}
+body[data-jul="2"] .garl,body[data-jul="3"] .garl{display:block}
+.star{display:none;width:22px;height:22px;vertical-align:2px;margin-left:8px}
+body[data-jul] .star{display:inline-block}
+.xmas{display:none;font-size:13px;font-weight:600;color:var(--tintink);background:var(--tint);border-radius:999px;padding:3px 10px;margin-top:8px}
+body[data-jul="3"] .xmas:not(:empty){display:inline-block}
+body[data-jul="3"] .pinbox{position:relative;border:1.5px solid var(--best)}
+.bow{display:none;position:absolute;top:-12px;right:18px;width:34px;height:24px}
+body[data-jul="3"] .bow{display:block}
+.julset{display:none;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;padding:0 0 16px}
+.julset.on{display:flex}
+.julset input{flex:1;min-width:140px;accent-color:var(--late);height:32px}
+.julset b{min-width:5.5em;font-weight:600}
+/* Rødt betyr forsinkelse i appen; «gå om» og lenker holdes unna tyttebærrødt */
+body[data-jul] .go:not(.no){color:var(--ink)}body[data-jul] .go.now{color:var(--good)}body[data-jul] .man{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){#snow{display:none!important}}
 </style>
 </head>
 <body>
+<canvas id="snow" aria-hidden="true"></canvas>
 <header>
+ <div class="garl" aria-hidden="true"><svg><defs><pattern id="gp" width="84" height="28" patternUnits="userSpaceOnUse">
+  <path d="M0 3Q21 18 42 12T84 3" fill="none" stroke="#2f6b4a" stroke-width="3" stroke-linecap="round"/>
+  <path d="M0 3Q21 18 42 12T84 3" fill="none" stroke="#4f9a6d" stroke-width="1" stroke-dasharray="2 4"/>
+  <circle cx="21" cy="16" r="4.5" fill="#c4213a"/><circle cx="19.6" cy="14.6" r="1.3" fill="#fff" opacity=".6"/>
+  <circle cx="50" cy="16" r="3.6" fill="#d4a63c"/><circle cx="49" cy="15" r="1" fill="#fff" opacity=".6"/>
+  <circle cx="72" cy="10" r="3" fill="#2a6f9e"/></pattern></defs><rect width="100%" height="28" fill="url(#gp)"/></svg></div>
  <div class="seg" role="group" aria-label="Retning">
   <button id="dJobb" data-dir="jobb">Til jobb</button>
   <button id="dHjem" data-dir="hjem">Hjem</button>
@@ -115,8 +147,9 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
   <button data-view="plan">Hele reisen</button>
   <button data-view="und">Underveis</button>
  </div>
- <h1 id="title">Til jobb</h1>
+ <h1><span id="title">Til jobb</span><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.7 6.1 6.6.6-5 4.4 1.5 6.5L12 16.7 6.2 20.1l1.5-6.5-5-4.4 6.6-.6z" fill="#d4a63c"/></svg></h1>
  <div class="sub"><span id="route"></span> · <button class="upd" id="upd" aria-label="Oppdater nå">henter…</button></div>
+ <div class="xmas" id="xmas"></div>
  <button class="man" id="man" hidden></button>
 </header>
 <main>
@@ -129,6 +162,7 @@ footer{font-size:12px;color:var(--mut);padding-top:16px}
    <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn/Høyenhall">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn/Høyenhall">+</button></div>
    <div class="step">Nat.th. <button data-k="B" data-d="-1" aria-label="Kortere overgang Nationaltheatret">−</button><b id="xB"></b><button data-k="B" data-d="1" aria-label="Lengre overgang Nationaltheatret">+</button></div>
   </div>
+  <label class="julset" id="julset">Julestemning <input type="range" id="julR" min="0" max="3" step="1" aria-describedby="julL"><b id="julL"></b></label>
  </details>
  <footer id="foot"></footer>
 </main>
@@ -376,7 +410,7 @@ function render(){
  if(data.board)return renderBoard();
  const now=Date.now();
  const rows=data.rows.filter(r=>r.dep>=now-30000&&r.dep<=now+HORIZON*60000&&!(pinOn()&&r.id===pin.id)).map(r=>rowHtml(r,now,false));
- const none=dir==='jobb'?'Ingen T-baneavganger mot sentrum den neste timen.':'Ingen togavganger østover fra Lysaker den neste timen.';
+ const none=(dir==='jobb'?'Ingen T-baneavganger mot sentrum den neste timen.':'Ingen togavganger østover fra Lysaker den neste timen.')+(jul===3?' Tid for en pepperkake?':'');
  setFoot([...data.rows,...data.nextA,...data.nextB]);
  $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+pinBox(now)+(rows.join('')||'<div class="msg">'+none+'</div>');
 }
@@ -405,7 +439,7 @@ function pinBox(now){
  let warn='';
  for(const [k,o,pl] of [['A',a,pA],['B',b,pB]]){const c=pin.conn&&pin.conn[k];
   if(c&&o&&o.t&&o.t.id!==c.id&&+o.t.dep>c.dep)warn+=`<div class="warn">Via ${esc(pl)}: rekker trolig ikke ${esc(c.line)} ${esc(hm(new Date(c.dep)))} – neste ${esc(o.t.line?.publicCode||'')} ${esc(hm(o.t.dep))}</div>`}
- return`<div class="pinbox"><div class="pinhd">Festet reise <span>trykk for å løsne</span></div>${rowHtml(r,now,true)}${warn}</div>`;
+ return`<div class="pinbox"><svg class="bow" viewBox="0 0 34 24" aria-hidden="true"><path d="M17 12C11 2 2 3 4 10s9 4 13 2zM17 12c6-10 15-9 13-2s-9 4-13 2z" fill="#c4213a"/><path d="M15 12l-4 11 3-1 3 2 0-12zM19 12l4 11-3-1-3 2 0-12z" fill="#a0182f"/><circle cx="17" cy="12" r="3" fill="#d4a63c"/></svg><div class="pinhd">Festet reise <span>trykk for å løsne</span></div>${rowHtml(r,now,true)}${warn}</div>`;
 }
 function togglePin(id){
  if(pin&&pin.id===id&&pin.dir===dir){setPin(null);render();return}
@@ -416,7 +450,7 @@ function togglePin(id){
 }
 function setFoot(list){
  const anyOcc=list.some(x=>OCC[x.occ]);
- $('foot').textContent=DIR[dir].foot+' Sanntid fra Entur (Ruter og Vy).'+(anyOcc?' Personikonene viser forventet belegg der operatøren leverer det.':' Entur har ingen beleggsdata for disse avgangene akkurat nå.');
+ $('foot').textContent=DIR[dir].foot+' Sanntid fra Entur (Ruter og Vy).'+(anyOcc?' Personikonene viser forventet belegg der operatøren leverer det.':' Entur har ingen beleggsdata for disse avgangene akkurat nå.')+(jul===3?' God jul og god tur!':'');
 }
 function renderBoard(){
  const now=Date.now(),b=BOARD[dir],rail=b.mode==='rail';
@@ -504,6 +538,41 @@ let tick=0;setInterval(()=>{tick++;if(!document.hidden&&(view==='und'||tick%2===
 addEventListener('pageshow',e=>{if(e.persisted){load();applyGps()}});
 addEventListener('focus',()=>applyGps());
 setInterval(render,15000);
+// ---------- Juletema ----------
+const JUL_NAMES=['Av','Diskret','Tydelig','Full pakke'];
+function julPeriod(){const [y,m,d]=osloDate(new Date()).split('-').map(Number);return m===12||(m===1&&d<=6)}
+let jul=0;
+function xmasText(){const [y,m,d]=osloDate(new Date()).split('-').map(Number);
+ if(m===12&&d<24){const n=24-d;return n===1?'1 dag til julaften':n+' dager til julaften'}
+ if(m===12&&d<=26)return'God jul!';if(m===12)return'Snart nytt år';if(m===1&&d===1)return'Godt nytt år!';return''}
+function applyJul(){
+ const on=julPeriod();jul=on?store.get('pendler.jul',2):0;
+ if(jul)document.body.dataset.jul=jul;else delete document.body.dataset.jul;
+ $('julset').classList.toggle('on',on);$('julR').value=jul;$('julL').textContent=JUL_NAMES[jul];
+ $('xmas').textContent=jul===3?xmasText():'';
+ const bg=getComputedStyle(document.body).backgroundColor;document.querySelectorAll('meta[name=theme-color]').forEach(m=>m.content=bg);
+ snow(jul>=2);
+}
+$('julR').addEventListener('input',e=>{store.set('pendler.jul',+e.target.value);applyJul();render()});
+// Snø: rolige fnugg bak innholdet; av ved redusert bevegelse og når appen ikke vises
+let snowRAF=0,flakes=[];
+function snow(on){
+ const cv=$('snow');cancelAnimationFrame(snowRAF);snowRAF=0;
+ if(!on||matchMedia('(prefers-reduced-motion: reduce)').matches){cv.getContext('2d').clearRect(0,0,cv.width,cv.height);return}
+ const ctx=cv.getContext('2d'),dpr=Math.min(devicePixelRatio||1,2);
+ const size=()=>{cv.width=innerWidth*dpr;cv.height=innerHeight*dpr};size();addEventListener('resize',size);
+ if(!flakes.length)for(let i=0;i<Math.round(innerWidth/9);i++)flakes.push({x:Math.random(),y:Math.random(),r:.8+Math.random()*1.8,v:.15+Math.random()*.35,p:Math.random()*6});
+ const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+ ctx.fillStyle=dark?'rgba(255,255,255,.55)':'rgba(150,165,190,.45)';
+ let last=performance.now();
+ const step=t=>{const dt=Math.min(50,t-last)/16;last=t;
+  if(!document.hidden){ctx.clearRect(0,0,cv.width,cv.height);
+   for(const f of flakes){f.y+=f.v*dt/innerHeight*1.2;f.p+=.01*dt;if(f.y>1.02){f.y=-.02;f.x=Math.random()}
+    ctx.beginPath();ctx.arc((f.x*innerWidth+Math.sin(f.p)*8)*dpr,f.y*innerHeight*dpr,f.r*dpr,0,7);ctx.fill()}}
+  snowRAF=requestAnimationFrame(step)};
+ snowRAF=requestAnimationFrame(step);
+}
+applyJul();
 showDir();showX();load();applyGps();
 }
 </script>
