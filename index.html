@@ -94,6 +94,11 @@ dialog{border:0;border-radius:16px;padding:20px;max-width:min(92vw,520px);backgr
 dialog::backdrop{background:rgba(15,20,30,.35)}
 dialog h3{margin:0 0 6px;font-size:16px}dialog p{margin:0 0 14px;font-size:15px;color:var(--mut)}
 dialog .x{font:inherit;font-weight:600;border:0;background:var(--tint);color:var(--tintink);border-radius:10px;height:44px;width:100%;cursor:pointer}
+.row[data-id]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pinbox{background:var(--tint);border-radius:14px;padding:2px 10px 10px;margin:10px 0 4px}
+.pinbox .row{border-bottom:0;padding-bottom:4px}.pinbox .row.miss>*{opacity:1}
+.pinhd{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--tintink);padding-top:10px}.pinhd span{font-weight:400}
+.warn{font-size:13px;color:var(--late);font-weight:600;margin-top:6px}
 footer{font-size:12px;color:var(--mut);padding-top:16px}
 @media(max-width:380px){.row,.legend{grid-template-columns:3.6em 1fr 1fr;gap:6px}.dep .t{font-size:19px}.opt{padding:7px}.opt .tot{font-size:18px}}
 </style>
@@ -225,18 +230,18 @@ const Q=`query($ids:[String]!,$start:DateTime!,$range:Int!,$modes:[TransportMode
  }}}`;
 // Valgfrie felt: slås av hvis Entur avviser dem, så resten av siden virker
 const F={occ:true,sit:true,can:true};
-const buildQ=()=>Q.replace('__OCC__',F.occ?'occupancyStatus':'')
+const buildQ=(tpl=Q)=>tpl.replace('__OCC__',F.occ?'occupancyStatus':'')
  .replace('__SIT__',F.sit?'situations{summary{value language} description{value language} validityPeriod{endTime}}':'')
  .replace('__CAN__',F.can?',includeCancelledTrips:true':'');
-async function gqlFlex(vars){
+async function gqlFlex(vars,tpl=Q){
  for(let n=0;n<4;n++){
-  try{return await gql(buildQ(),vars)}catch(e){const m=e.message;
+  try{return await gql(buildQ(tpl),vars)}catch(e){const m=e.message;
    if(F.occ&&/occupancy/i.test(m))F.occ=false;
    else if(F.sit&&/situation|summary|description|validity/i.test(m))F.sit=false;
    else if(F.can&&/includeCancelled/i.test(m))F.can=false;
    else throw e}
  }
- return gql(buildQ(),vars);
+ return gql(buildQ(tpl),vars);
 }
 const txt=a=>{if(!a||!a.length)return'';const n=a.find(x=>/^(no|nb|nob|nor)$/i.test(x.language||''));return(n||a[0]).value||''};
 function sitsOf(c){const now=Date.now(),out=[];
@@ -266,12 +271,32 @@ function joinRows(la,lb){
  for(const x of lb){const r=m.get(x.id);if(r){r.arrB=x.arr;r.cB=x.cancelled}else m.set(x.id,{...x,arrB:x.arr,cB:x.cancelled})}
  return [...m.values()].sort((a,b)=>a.dep-b.dep);
 }
+// Festet reise: én tur (rad) følges via ID-en til du løsner den, er fremme eller det har gått 3 timer
+const PQ=`query($id:String!,$date:Date){ serviceJourney(id:$id){ id line{publicCode transportSubmode authority{name}}
+ estimatedCalls(date:$date){ quay{stopPlace{name} publicCode} realtime cancellation aimedArrivalTime expectedArrivalTime aimedDepartureTime expectedDepartureTime __OCC__ __SIT__ } } }`;
+const PIN_H=3;
+let pin=(()=>{const p=store.get('pendler.pin',null);return p&&p.until>Date.now()?p:null})();
+function setPin(p){pin=p;if(p)store.set('pendler.pin',p);else try{localStorage.removeItem('pendler.pin')}catch{}}
+const osloDate=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Oslo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+const pinOn=()=>pin&&pin.dir===dir;
+// Når en reise er festet, hentes videre avganger fra da den startet, så byttet du er på vei til ikke forsvinner
+const startFor=now=>pinOn()?Math.min(now,pin.dep-5*60000):now;
+async function fetchPin(){
+ if(!pinOn())return null;
+ const d=await gqlFlex({id:pin.id,date:pin.date},PQ),sj=d.serviceJourney;if(!sj)return null;
+ const from=dir==='jobb'?S.kar:S.lys,tA=dir==='jobb'?S.hoy:S.bryn,calls=sj.estimatedCalls||[];
+ const i=calls.findIndex(x=>is(x.quay?.stopPlace?.name,from));if(i<0)return null;
+ const c=calls[i],ja=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,tA)),jb=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,S.nt));
+ return{id:sj.id,line:sj.line,dep:T(c),aim:c.aimedDepartureTime?new Date(c.aimedDepartureTime):null,depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),
+  occ:c.occupancyStatus,plat:c.quay?.publicCode,sits:sitsOf(c),depCancel:!!c.cancellation,
+  arrA:ja>=0?A(calls[ja]):undefined,cA:ja>=0&&!!calls[ja].cancellation,arrB:jb>=0?A(calls[jb]):undefined,cB:jb>=0&&!!calls[jb].cancellation};
+}
 async function fetchJobb(now){
  const [mH,mN,tA,tB]=await Promise.all([
   legs(S.kar,S.hoy,'metro',now,HORIZON),
   legs(S.kar,S.nt,'metro',now,HORIZON),
-  legs(S.bryn,S.lys,'rail',now,HORIZON+60),
-  legs(S.nt,S.lys,'rail',now,HORIZON+75)]);
+  legs(S.bryn,S.lys,'rail',startFor(now),HORIZON+60+(now-startFor(now))/60000),
+  legs(S.nt,S.lys,'rail',startFor(now),HORIZON+75+(now-startFor(now))/60000)]);
  return{rows:joinRows(mH,mN),rowMode:'metro',
   nextA:tA.filter(t=>/^L1$/i.test(t.line?.publicCode||'')),nextB:tB.filter(noFly),badgeA:'r',badgeB:'r'};
 }
@@ -279,15 +304,17 @@ async function fetchHjem(now){
  const [lB,lN,mA,mB]=await Promise.all([
   legs(S.lys,S.bryn,'rail',now,HORIZON),
   legs(S.lys,S.nt,'rail',now,HORIZON),
-  legs(S.hoy,S.kar,'metro',now,HORIZON+60),
-  legs(S.nt,S.kar,'metro',now,HORIZON+75)]);
+  legs(S.hoy,S.kar,'metro',startFor(now),HORIZON+60+(now-startFor(now))/60000),
+  legs(S.nt,S.kar,'metro',startFor(now),HORIZON+75+(now-startFor(now))/60000)]);
  return{rows:joinRows(lB,lN).filter(noFly),rowMode:'rail',nextA:mA,nextB:mB,badgeA:'',badgeB:''};
 }
 async function fetchBoard(now){
  const b=BOARD[dir];
- const lists=await Promise.all(b.order.map(k=>legs(b.from[k][0],b.to,b.mode,now,HORIZON)));
+ const st=startFor(now),lists=await Promise.all(b.order.map(k=>legs(b.from[k][0],b.to,b.mode,st,HORIZON+(now-st)/60000)));
  const by={};b.order.forEach((k,i)=>by[k]=b.mode==='rail'?lists[i].filter(noFly):lists[i]);
- return{board:true,by};
+ // Samme lister brukes til å regne ut alternativene for en festet reise
+ const jobb=dir==='jobb';
+ return{board:true,by,nextA:jobb?by.bryn.filter(t=>/^L1$/i.test(t.line?.publicCode||'')):by.bryn,nextB:by.nt,badgeA:jobb?'r':'',badgeB:jobb?'r':'',rowMode:jobb?'metro':'rail'};
 }
 const key=()=>dir+':'+view;
 // Sist hentede data vises med en gang ved åpning (inntil 30 min gammel), mens nye hentes
@@ -298,8 +325,9 @@ let data=restore(),err=null,busy=false;
 async function load(){
  if(busy)return;busy=true;$('upd').textContent='henter…';const want=key();
  try{
-  const d=await(view==='und'?fetchBoard:dir==='jobb'?fetchJobb:fetchHjem)(Date.now());
-  if(want===key()){data={...d,key:want,at:new Date()};err=null;store.set('pendler.last.'+want,data)}
+  const now=Date.now();
+  const [d,pr]=await Promise.all([(view==='und'?fetchBoard:dir==='jobb'?fetchJobb:fetchHjem)(now),fetchPin().catch(()=>null)]);
+  if(want===key()){data={...d,pin:pr,key:want,at:new Date()};err=null;store.set('pendler.last.'+want,data)}
  }catch(e){if(want===key())err=e}
  busy=false;render();
  if(want!==key())load();
@@ -340,19 +368,45 @@ function render(){
  if(!data||data.key!==key()){
   $('list').innerHTML=err?'<div class="msg err">Klarte ikke hente data:\n'+esc(err.message)+'</div>':'<div class="msg">Henter sanntid fra Entur…</div>';return}
  if(data.board)return renderBoard();
- const now=Date.now(),[pA,pB]=dir==='jobb'?['Høyenhall','Nationaltheatret']:['Bryn','Nationaltheatret'];
- const rows=data.rows.filter(r=>r.dep>=now-30000&&r.dep<=now+HORIZON*60000).map(r=>{
-  const a=r.cA&&!r.depCancel?{skip:true,cx:true}:opt(r,r.arrA,data.nextA,xfer.A,data.badgeA);
-  const b=r.cB&&!r.depCancel?{skip:true,cx:true}:opt(r,r.arrB,data.nextB,xfer.B,data.badgeB);
-  const late=r.depLate>0&&!r.depCancel?`<s class="late">+${r.depLate} min</s>`:'';
-  const left=mins(r.dep-now)-walk[dir];
-  const go=r.depCancel?'':left<0?'<div class="go no">rekker ikke</div>':left===0?'<div class="go now">gå nå</div>':`<div class="go">gå om ${left} min</div>`;
-  const cls=r.depCancel?' dead':left<0?' miss':'';
-  return`<div class="row${cls}"><div class="dep"><div class="t">${esc(hm(r.dep))}${late}</div><span class="badge${data.rowMode==='rail'?' r':''}">${esc(r.line?.publicCode)}</span>${occIcon(r.occ)}${avv(r.sits)}${go}</div>${cell(a,b,pA)}${cell(b,a,pB)}</div>`;
- });
+ const now=Date.now();
+ const rows=data.rows.filter(r=>r.dep>=now-30000&&r.dep<=now+HORIZON*60000&&!(pinOn()&&r.id===pin.id)).map(r=>rowHtml(r,now,false));
  const none=dir==='jobb'?'Ingen T-baneavganger mot sentrum den neste timen.':'Ingen togavganger østover fra Lysaker den neste timen.';
  setFoot([...data.rows,...data.nextA,...data.nextB]);
- $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+(rows.join('')||'<div class="msg">'+none+'</div>');
+ $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+pinBox(now)+(rows.join('')||'<div class="msg">'+none+'</div>');
+}
+const places=()=>dir==='jobb'?['Høyenhall','Nationaltheatret']:['Bryn','Nationaltheatret'];
+function optsFor(r){
+ const a=r.cA&&!r.depCancel?{skip:true,cx:true}:opt(r,r.arrA,data.nextA||[],xfer.A,data.badgeA);
+ const b=r.cB&&!r.depCancel?{skip:true,cx:true}:opt(r,r.arrB,data.nextB||[],xfer.B,data.badgeB);
+ return{a,b};
+}
+function rowHtml(r,now,pinned){
+ const [pA,pB]=places(),{a,b}=optsFor(r);
+ const late=r.depLate>0&&!r.depCancel?`<s class="late">+${r.depLate} min</s>`:'';
+ const left=mins(r.dep-now)-walk[dir];
+ const go=r.depCancel?'':pinned&&r.dep<now?'<div class="go no">har gått</div>':left<0?'<div class="go no">rekker ikke</div>':left===0?'<div class="go now">gå nå</div>':`<div class="go">gå om ${left} min</div>`;
+ const cls=r.depCancel?' dead':left<0&&!pinned?' miss':'';
+ return`<div class="row${cls}" data-id="${esc(r.id)}" role="button" tabindex="0" aria-label="${pinned?'Løsne festet reise':'Fest denne reisen øverst'}"><div class="dep"><div class="t">${esc(hm(r.dep))}${late}</div><span class="badge${data.rowMode==='rail'?' r':''}">${esc(r.line?.publicCode)}</span>${occIcon(r.occ)}${avv(r.sits)}${go}</div>${cell(a,b,pA)}${cell(b,a,pB)}</div>`;
+}
+// Festet reise øverst: oppdateres fortløpende, varsler hvis byttet du hadde ikke lenger holder
+function pinBox(now){
+ if(!pinOn())return'';
+ const r=data.pin||(data.rows||[]).find(x=>x.id===pin.id);
+ if(!r)return`<div class="pinbox"><div class="pinhd">Festet reise <span>henter…</span></div></div>`;
+ const {a,b}=optsFor(r),[pA,pB]=places();
+ const arrs=[a,b].filter(o=>o&&o.t).map(o=>+o.t.arr);
+ if(arrs.length&&now>Math.max(...arrs)+15*60000){setPin(null);return''}
+ let warn='';
+ for(const [k,o,pl] of [['A',a,pA],['B',b,pB]]){const c=pin.conn&&pin.conn[k];
+  if(c&&o&&o.t&&o.t.id!==c.id&&+o.t.dep>c.dep)warn+=`<div class="warn">Via ${esc(pl)}: rekker trolig ikke ${esc(c.line)} ${esc(hm(new Date(c.dep)))} – neste ${esc(o.t.line?.publicCode||'')} ${esc(hm(o.t.dep))}</div>`}
+ return`<div class="pinbox"><div class="pinhd">Festet reise <span>trykk for å løsne</span></div>${rowHtml(r,now,true)}${warn}</div>`;
+}
+function togglePin(id){
+ if(pin&&pin.id===id&&pin.dir===dir){setPin(null);render();return}
+ const r=(data.rows||[]).find(x=>x.id===id)||(data.pin&&data.pin.id===id?data.pin:null);if(!r)return;
+ const {a,b}=optsFor(r),c=o=>o&&o.t?{id:o.t.id,dep:+o.t.dep,line:o.t.line?.publicCode||''}:null;
+ setPin({dir,id,date:osloDate(r.aim||r.dep),dep:+(r.aim||r.dep),until:Date.now()+PIN_H*3600000,conn:{A:c(a),B:c(b)}});
+ render();load();
 }
 function setFoot(list){
  const anyOcc=list.some(x=>OCC[x.occ]);
@@ -376,7 +430,7 @@ function renderBoard(){
    (list.map(t=>item(t,b.dest)).join('')||'<div class="msg">Ingen avganger den neste timen.</div>')+'</section>'};
  const order=near?[near,...b.order.filter(k=>k!==near)]:b.order;
  setFoot(Object.values(data.by).flat());
- $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+order.map(sec).join('');
+ $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+pinBox(now)+order.map(sec).join('');
 }
 // GPS: står du nær et byttepunkt når siden åpnes, vises Underveis for det stedet
 function distM(a,b){const R=6371e3,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]);
@@ -402,9 +456,10 @@ async function applyGps(){
  }finally{gpsBusy=false}
 }
 $('upd').addEventListener('click',load);
-$('list').addEventListener('click',e=>{const b=e.target.closest('.avv');if(!b)return;const l=SITS[+b.dataset.s]||[];
+$('list').addEventListener('click',e=>{const b=e.target.closest('.avv');if(!b){const row=e.target.closest('.row[data-id]');if(row)togglePin(row.dataset.id);return}const l=SITS[+b.dataset.s]||[];
  $('dlgBody').innerHTML=l.map(x=>`<h3>${esc(x.s)}</h3>${x.d?`<p>${esc(x.d)}</p>`:'<p></p>'}`).join('');
  try{$('dlg').showModal()}catch{$('dlg').setAttribute('open','')}});
+$('list').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.row[data-id]')){e.preventDefault();togglePin(e.target.dataset.id)}});
 $('dlgX').addEventListener('click',()=>{try{$('dlg').close()}catch{$('dlg').removeAttribute('open')}});
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlgX').click()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
