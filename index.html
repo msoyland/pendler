@@ -72,7 +72,8 @@ main{max-width:640px;margin:auto;padding:4px 16px 40px}
 .chips button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--mut);border-radius:999px;padding:0 14px;height:36px;cursor:pointer}
 .chips button[aria-pressed=true]{background:var(--tint);color:var(--tintink);font-weight:600}
 body.und .step,body.und .legend{display:none}
-.sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:600;color:var(--good);font-size:13px;margin-left:6px}
+.sec h2{font-size:18px;margin:20px 0 2px}.sec h2 small{font-weight:600;color:var(--good);font-size:13px;margin-left:6px}.sec h2 small.pas{color:var(--mut);font-weight:400}
+.sec.passed h2{color:var(--mut)}
 .brd{display:grid;grid-template-columns:4.8em minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
 .brd .cd{font-size:22px;font-weight:600;line-height:1.05;white-space:nowrap}.brd .cd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
 .brd .cd small.late{color:var(--late)}.brd .cd small b{font-weight:600}.brd .cd small.aim{text-decoration:line-through}
@@ -186,6 +187,7 @@ function showDir(){
 document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
  if(b.dataset.dir===dir)return;dir=b.dataset.dir;
  store.set('pendler.dir',{dir,until:Date.now()+OVERRIDE_H*3600000});
+ updatePassed().then(c=>{if(c)render()});
  showDir();data=restore();render();load();
 }));
 
@@ -427,9 +429,10 @@ function renderBoard(){
    <div class="to">${t.cancelled?'<span class="cx">Innstilt</span>':`${dest}<b>${esc(hm(t.arr))}</b>`}</div></div>`};
  const sec=(k)=>{
   const list=(data.by[k]||[]).filter(t=>t.dep>=now-30000).slice(0,8);
-  return`<section class="sec"><h2>Fra ${esc(b.from[k][1])}${near===k?'<small>nær deg</small>':''}</h2>`+
+  return`<section class="sec${passed[k]&&near!==k?' passed':''}"><h2>Fra ${esc(b.from[k][1])}${near===k?'<small>nær deg</small>':passed[k]?'<small class="pas">passert</small>':''}</h2>`+
    (list.map(t=>item(t,b.dest)).join('')||'<div class="msg">Ingen avganger den neste timen.</div>')+'</section>'};
- const order=near?[near,...b.order.filter(k=>k!==near)]:b.order;
+ // Rekkefølge: nær deg først, så byttepunkter du ikke har passert, passerte sist
+ const base=b.order.filter(k=>!passed[k]),order=near?[near,...base.filter(k=>k!==near),...b.order.filter(k=>passed[k]&&k!==near)]:[...base,...b.order.filter(k=>passed[k])];
  setFoot(Object.values(data.by).flat());
  $('list').innerHTML=(err?'<div class="msg err">Siste oppdatering feilet: '+esc(err.message)+'</div>':'')+pinBox(now)+order.map(sec).join('');
 }
@@ -440,11 +443,30 @@ async function gpsCheck(){
  if(!navigator.geolocation)return null;
  const pos=await new Promise(res=>{try{navigator.geolocation.getCurrentPosition(res,()=>res(null),{timeout:8000,maximumAge:10000})}catch{res(null)}});
  if(!pos)return null;
- const here=[pos.coords.latitude,pos.coords.longitude];
+ const here=[pos.coords.latitude,pos.coords.longitude];lastHere=here;
  for(const [k,ts] of [['nt',[S.nt]],['bryn',[S.bryn,S.hoy]]])for(const t of ts){
   try{const i=await stopInfo(t);if(i.ll&&distM(here,i.ll)<=NEAR_M)return k}catch{}
  }
  return null;
+}
+// Hvor langt du har kommet: ruten som en linje gjennom start og byttepunkter.
+// Et byttepunkt du er mer enn 300 m forbi, flyttes nederst i Underveis og merkes «passert».
+let lastHere=null,passed={};
+const xy=([la,lo])=>[lo*111.32*Math.cos(59.91*Math.PI/180),la*110.57]; // km, god nok tilnærming rundt Oslo
+async function updatePassed(){
+ let np={};
+ if(lastHere){try{
+  const pts=dir==='jobb'?[[S.kar,null],[S.hoy,'bryn'],[S.nt,'nt']]:[[S.lys,null],[S.nt,'nt'],[S.bryn,'bryn']];
+  const P=[];for(const [t,k] of pts){const i=await stopInfo(t);if(!i.ll)throw 0;P.push({p:xy(i.ll),k})}
+  const h=xy(lastHere);let cum=0,best=null;const at={};
+  for(let i=0;i<P.length;i++){at[P[i].k]=cum;if(i===P.length-1)break;
+   const [ax,ay]=P[i].p,[bx,by]=P[i+1].p,dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1e-9;
+   const t=Math.max(0,Math.min(1,((h[0]-ax)*dx+(h[1]-ay)*dy)/(L*L))),d=Math.hypot(ax+t*dx-h[0],ay+t*dy-h[1]);
+   if(!best||d<best.d)best={d,prog:cum+t*L};cum+=L}
+  if(best&&best.d<2)for(const k of ['bryn','nt'])if(best.prog>at[k]+0.3)np[k]=true; // over 2 km fra ruten: vet ikke
+ }catch{}}
+ if(JSON.stringify(np)!==JSON.stringify(passed)){passed=np;return true}
+ return false;
 }
 let gpsBusy=false;
 async function applyGps(){
@@ -454,6 +476,7 @@ async function applyGps(){
   if(k&&view!=='und'&&!viewByUser){view='und';showDir();data=restore();render();load()}
   else if(!k&&was&&view==='und'&&!viewByUser){view='plan';showDir();data=restore();render();load()}
   else if(k!==was)render();
+  if(await updatePassed()&&view==='und')render();
  }finally{gpsBusy=false}
 }
 $('upd').addEventListener('click',load);
