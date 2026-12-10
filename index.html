@@ -101,6 +101,10 @@ dialog .x{font:inherit;font-weight:600;border:0;background:var(--tint);color:var
 .pinbox .row{border-bottom:0;padding-bottom:4px}.pinbox .row.miss>*{opacity:1}
 .pinhd{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--tintink);padding-top:10px}.pinhd span{font-weight:400}
 .warn{font-size:13px;color:var(--late);font-weight:600;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,30px);opacity:0;pointer-events:none;transition:.2s;z-index:5;
+ background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 10px 10px 16px;font-size:14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{font:inherit;font-weight:600;border:0;border-radius:8px;background:var(--bg);color:var(--ink);height:36px;padding:0 12px;cursor:pointer}
 footer{font-size:12px;color:var(--mut);padding-top:16px}
 @media(max-width:380px){.row,.legend{grid-template-columns:3.6em 1fr 1fr;gap:6px}.dep .t{font-size:19px}.opt{padding:7px}.opt .tot{font-size:18px}}
 /* ---------- Juletema (1. des–6. jan), styrke 1–3 via glidebryter ----------
@@ -206,7 +210,8 @@ const noFly=t=>!(/flytoget/i.test(t.line?.authority?.name||'')||t.line?.transpor
 function osloHour(){const p=new Intl.DateTimeFormat('en-GB',{hour:'numeric',hourCycle:'h23',timeZone:'Europe/Oslo'}).formatToParts(new Date()).find(x=>x.type==='hour');return p?+p.value%24:new Date().getHours()}
 function autoDir(){return osloHour()<12?'jobb':'hjem'}
 function manual(){const o=store.get('pendler.dir',null);return o&&o.until>Date.now()&&o.dir!==autoDir()?o:null}
-function curDir(){const o=manual();return o?o.dir:autoDir()}
+function curDir(){const p=store.get('pendler.pin',null);if(p&&p.until>Date.now())return p.dir; // festet reise styrer retningen mens den er aktiv
+ const o=manual();return o?o.dir:autoDir()}
 let dir=curDir(),view='plan',near=null; // near: 'nt' | 'bryn' | null
 let viewByUser=false; // true når du selv har valgt visning; da bytter ikke GPS for deg
 function showDir(){
@@ -319,8 +324,21 @@ const osloDate=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Oslo',year:'
 const pinOn=()=>pin&&pin.dir===dir;
 // Når en reise er festet, hentes videre avganger fra da den startet, så byttet du er på vei til ikke forsvinner
 const startFor=now=>pinOn()?Math.min(now,pin.dep-5*60000):now;
+let pinErr='';
 async function fetchPin(){
  if(!pinOn())return null;
+ pinErr='';
+ try{const r=await fetchPinById();if(r)return r;pinErr='Fant ikke turen via ID'}catch(e){pinErr=e.message}
+ // Reserve: let etter turen i avgangslista fra startstedet rundt da den gikk
+ try{
+  const from=dir==='jobb'?S.kar:S.lys,tA=dir==='jobb'?S.hoy:S.bryn,mode=dir==='jobb'?'metro':'rail',st=pin.dep-3*60000;
+  const [la,lb]=await Promise.all([legs(from,tA,mode,st,15),legs(from,S.nt,mode,st,15)]);
+  const r=joinRows(la,lb).find(x=>x.id===pin.id);if(r){pinErr='';return r}
+  pinErr+=(pinErr?' · ':'')+'fant den heller ikke i avgangslista';
+ }catch(e){pinErr+=(pinErr?' · ':'')+e.message}
+ return null;
+}
+async function fetchPinById(){
  const d=await gqlFlex({id:pin.id,date:pin.date},PQ),sj=d.serviceJourney;if(!sj)return null;
  const from=dir==='jobb'?S.kar:S.lys,tA=dir==='jobb'?S.hoy:S.bryn,calls=sj.estimatedCalls||[];
  const i=calls.findIndex(x=>is(x.quay?.stopPlace?.name,from));if(i<0)return null;
@@ -366,6 +384,7 @@ async function load(){
   const now=Date.now();
   const [d,pr]=await Promise.all([(view==='und'?fetchBoard:dir==='jobb'?fetchJobb:fetchHjem)(now),fetchPin().catch(()=>null)]);
   if(want===key()){data={...d,pin:pr,key:want,at:new Date()};err=null;store.set('pendler.last.'+want,data)}
+  if(pr&&pin&&pin.id===pr.id){pin.row=pr;pin.rowAt=Date.now();setPin(pin)}
  }catch(e){if(want===key())err=e}
  busy=false;render();
  if(want!==key())load();
@@ -432,21 +451,33 @@ function rowHtml(r,now,pinned){
 function pinBox(now){
  if(!pinOn())return'';
  const r=data.pin||(data.rows||[]).find(x=>x.id===pin.id);
- if(!r)return`<div class="pinbox"><div class="pinhd">Festet reise <span>henter…</span></div></div>`;
+ let r2=r,old='';
+ if(!r2&&pin.row){r2=revive(JSON.parse(JSON.stringify(pin.row)));old=`<div class="warn" style="color:var(--mut);font-weight:400">Viser sist kjente tider fra ${esc(hm(new Date(pin.rowAt)))}${pinErr?' – '+esc(pinErr):''}</div>`}
+ if(!r2)return`<div class="pinbox"><div class="pinhd">Festet reise <span>${busy?'henter…':'trykk for å løsne'}</span></div>${pinErr?`<div class="warn">Fant ikke reisen hos Entur: ${esc(pinErr)}</div>`:''}<div class="row" data-id="${esc(pin.id)}" role="button" tabindex="0" aria-label="Løsne festet reise" style="padding:6px 0;color:var(--mut);font-size:14px">Trykk her for å løsne</div></div>`;
+ return pinBoxFor(r2,now,old);
+}
+function pinBoxFor(r,now,old){
  const {a,b}=optsFor(r),[pA,pB]=places();
  const arrs=[a,b].filter(o=>o&&o.t).map(o=>+o.t.arr);
  if(arrs.length&&now>Math.max(...arrs)+15*60000){setPin(null);return''}
  let warn='';
  for(const [k,o,pl] of [['A',a,pA],['B',b,pB]]){const c=pin.conn&&pin.conn[k];
   if(c&&o&&o.t&&o.t.id!==c.id&&+o.t.dep>c.dep)warn+=`<div class="warn">Via ${esc(pl)}: rekker trolig ikke ${esc(c.line)} ${esc(hm(new Date(c.dep)))} – neste ${esc(o.t.line?.publicCode||'')} ${esc(hm(o.t.dep))}</div>`}
- return`<div class="pinbox"><svg class="bow" viewBox="0 0 34 24" aria-hidden="true"><path d="M17 12C11 2 2 3 4 10s9 4 13 2zM17 12c6-10 15-9 13-2s-9 4-13 2z" fill="#c4213a"/><path d="M15 12l-4 11 3-1 3 2 0-12zM19 12l4 11-3-1-3 2 0-12z" fill="#a0182f"/><circle cx="17" cy="12" r="3" fill="#d4a63c"/></svg><div class="pinhd">Festet reise <span>trykk for å løsne</span></div>${rowHtml(r,now,true)}${warn}</div>`;
+ return`<div class="pinbox"><svg class="bow" viewBox="0 0 34 24" aria-hidden="true"><path d="M17 12C11 2 2 3 4 10s9 4 13 2zM17 12c6-10 15-9 13-2s-9 4-13 2z" fill="#c4213a"/><path d="M15 12l-4 11 3-1 3 2 0-12zM19 12l4 11-3-1-3 2 0-12z" fill="#a0182f"/><circle cx="17" cy="12" r="3" fill="#d4a63c"/></svg><div class="pinhd">Festet reise <span>trykk for å løsne</span></div>${rowHtml(r,now,true)}${warn}${old}</div>`;
 }
+let undoPin=null,undoT=0;
+function toast(msg){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';document.body.appendChild(t)}
+ t.innerHTML=msg;t.classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>t.classList.remove('on'),6000);
+ const u=t.querySelector('button');if(u)u.onclick=()=>{setPin(undoPin);undoPin=null;t.classList.remove('on');if(pin&&pin.dir!==dir){dir=pin.dir;showDir();data=restore()}render();load()}}
 function togglePin(id){
- if(pin&&pin.id===id&&pin.dir===dir){setPin(null);render();return}
+ if(pin&&pin.id===id&&pin.dir===dir){undoPin=pin;setPin(null);render();toast('Festet reise løsnet <button>Angre</button>');return}
+ if(pin)undoPin=pin;
  const r=(data.rows||[]).find(x=>x.id===id)||(data.pin&&data.pin.id===id?data.pin:null);if(!r)return;
  const {a,b}=optsFor(r),c=o=>o&&o.t?{id:o.t.id,dep:+o.t.dep,line:o.t.line?.publicCode||''}:null;
- setPin({dir,id,date:osloDate(r.aim||r.dep),dep:+(r.aim||r.dep),until:Date.now()+PIN_H*3600000,conn:{A:c(a),B:c(b)}});
+ const replaced=!!pin;
+ setPin({dir,id,date:osloDate(r.aim||r.dep),dep:+(r.aim||r.dep),until:Date.now()+PIN_H*3600000,conn:{A:c(a),B:c(b)},row:r,rowAt:Date.now()});
  render();load();
+ if(replaced)toast('Byttet festet reise <button>Angre</button>');
 }
 function setFoot(list){
  const anyOcc=list.some(x=>OCC[x.occ]);
