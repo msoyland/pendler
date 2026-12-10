@@ -36,6 +36,11 @@ async function vapid(env) {
   await env.KV.put('vapid', JSON.stringify(keys));
   return keys;
 }
+// Oversikt over aktive festede reiser i én nøkkel. Cron leser bare denne (vanlig lesing),
+// fordi «list» i KV er begrenset til 1000 per døgn på gratisplanen.
+async function getIndex(env) { return (await env.KV.get('index', 'json')) || []; }
+async function setIndex(env, keys) { await env.KV.put('index', JSON.stringify([...new Set(keys)])); }
+
 async function keyFor(endpoint) {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
   return 'pin:' + b64u(h).slice(0, 32);
@@ -70,14 +75,20 @@ export default {
         const prev = await env.KV.get(await keyFor(b.sub.endpoint), 'json');
         if (prev && prev.sent && prev.id === rec.id && prev.walk === rec.walk) rec.sent = true;
         const ttl = Math.max(120, Math.round((until - Date.now()) / 1000) + 600);
-        await env.KV.put(await keyFor(b.sub.endpoint), JSON.stringify(rec), { expirationTtl: ttl });
+        const key = await keyFor(b.sub.endpoint);
+        await env.KV.put(key, JSON.stringify(rec), { expirationTtl: ttl });
+        const idx = await getIndex(env);
+        if (!idx.includes(key)) await setIndex(env, [...idx, key]);
         return json(req, { ok: true });
       }
 
       if (req.method === 'DELETE' && url.pathname === '/pin') {
         const b = await req.json();
         if (typeof b.endpoint !== 'string') return json(req, { error: 'mangler endpoint' }, 400);
-        await env.KV.delete(await keyFor(b.endpoint));
+        const key = await keyFor(b.endpoint);
+        await env.KV.delete(key);
+        const idx = await getIndex(env);
+        if (idx.includes(key)) await setIndex(env, idx.filter((k) => k !== key));
         return json(req, { ok: true });
       }
 
@@ -105,17 +116,18 @@ const PQ = `query($id:String!,$date:Date){serviceJourney(id:$id){line{publicCode
 
 async function tick(env) {
   const now = Date.now();
-  let cursor;
-  do {
-    const list = await env.KV.list({ prefix: 'pin:', cursor });
-    cursor = list.list_complete ? undefined : list.cursor;
-    for (const k of list.keys) {
-      const rec = await env.KV.get(k.name, 'json');
-      if (!rec || rec.sent) continue;
-      if (rec.until < now) { await env.KV.delete(k.name); continue; }
-      try { await check(env, k.name, rec, now); } catch (e) { console.log('feil for', k.name, e && e.message); }
-    }
-  } while (cursor);
+  const idx = await getIndex(env); // én lesing per minutt når ingenting er festet
+  if (!idx.length) return;
+  const keep = [];
+  for (const key of idx) {
+    const rec = await env.KV.get(key, 'json');
+    if (!rec) continue; // utløpt eller slettet: tas ut av oversikten
+    if (rec.until < now) { await env.KV.delete(key); continue; }
+    keep.push(key);
+    if (rec.sent) continue;
+    try { await check(env, key, rec, now); } catch (e) { console.log('feil for', key, e && e.message); }
+  }
+  if (keep.length !== idx.length) await setIndex(env, keep);
 }
 
 async function check(env, key, rec, now) {
