@@ -1,0 +1,31 @@
+# Deployer push-tjenesten (worker/) til Cloudflare.
+# Krever repo-hemmelighetene CLOUDFLARE_API_TOKEN og CLOUDFLARE_ACCOUNT_ID.
+name: Deploy push-tjeneste
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**', '.github/workflows/deploy-worker.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Finn eller opprett KV-lager
+        run: |
+          find_id() { npx wrangler kv namespace list | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=JSON.parse(s.slice(s.indexOf('[')));const n=a.find(x=>x.title==='pendler-push');process.stdout.write(n?n.id:'')})"; }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then npx wrangler kv namespace create pendler-push; ID=$(find_id); fi
+          echo "KV: $ID"
+          sed -i "s/__KV_ID__/$ID/" wrangler.toml
+      - run: npx wrangler deploy

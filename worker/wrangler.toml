@@ -1,0 +1,13 @@
+# Pendler push-tjeneste: sender «Gå nå» for festet reise.
+# __KV_ID__ fylles inn av deploy-jobben (.github/workflows/deploy-worker.yml).
+name = "pendler-push"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "KV"
+id = "__KV_ID__"
+
+[triggers]
+crons = ["* * * * *"]
