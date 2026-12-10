@@ -66,6 +66,9 @@ export default {
           return json(req, { error: 'ugyldig forespørsel' }, 400);
         const until = Math.min(Number(b.until) || 0, Date.now() + 4 * 3600e3);
         const rec = { sub: b.sub, id: b.id, date: b.date, from: b.from, walk: Math.max(0, Math.min(60, Number(b.walk) || 0)), until, sent: false };
+        // Samme reise og gangtid sendt på nytt: behold «sendt», så du ikke får varselet to ganger
+        const prev = await env.KV.get(await keyFor(b.sub.endpoint), 'json');
+        if (prev && prev.sent && prev.id === rec.id && prev.walk === rec.walk) rec.sent = true;
         const ttl = Math.max(120, Math.round((until - Date.now()) / 1000) + 600);
         await env.KV.put(await keyFor(b.sub.endpoint), JSON.stringify(rec), { expirationTtl: ttl });
         return json(req, { ok: true });

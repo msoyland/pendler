@@ -40,3 +40,11 @@ jobs:
           fi
           echo "workers.dev-subdomene: $CUR"
       - run: npx wrangler deploy
+      - name: Røyktest
+        run: |
+          sleep 5
+          U=https://pendler-push.msoyland.workers.dev
+          curl -fsS $U/ && echo
+          curl -fsS $U/vapid | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const k=JSON.parse(s).publicKey;if(!k||k.length<80)throw new Error('mangler VAPID');console.log('VAPID ok',k.length)})"
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' $U/pin); echo "ugyldig pin -> $CODE"; [ "$CODE" = "400" ]
+          curl -fsS -D - -o /dev/null -X OPTIONS -H 'Origin: https://msoyland.github.io' $U/pin | grep -i 'access-control-allow-origin: https://msoyland.github.io'

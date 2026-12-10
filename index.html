@@ -105,6 +105,9 @@ dialog .x{font:inherit;font-weight:600;border:0;background:var(--tint);color:var
  background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 10px 10px 16px;font-size:14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);white-space:nowrap}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .toast button{font:inherit;font-weight:600;border:0;border-radius:8px;background:var(--bg);color:var(--ink);height:36px;padding:0 12px;cursor:pointer}
+.notif{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;padding:0 0 14px}
+.notif button{font:inherit;font-weight:600;border:0;border-radius:10px;background:var(--tint);color:var(--tintink);height:40px;padding:0 14px;cursor:pointer;white-space:nowrap}
+.pinnote{font-size:13px;color:var(--tintink);margin-top:6px}
 footer{font-size:12px;color:var(--mut);padding-top:16px}
 @media(max-width:380px){.row,.legend{grid-template-columns:3.6em 1fr 1fr;gap:6px}.dep .t{font-size:19px}.opt{padding:7px}.opt .tot{font-size:18px}}
 /* ---------- Juletema (1. des–6. jan), styrke 1–3 via glidebryter ----------
@@ -166,6 +169,7 @@ body[data-jul] .go:not(.no){color:var(--ink)}body[data-jul] .go.now{color:var(--
    <div class="step">Bryn <button data-k="A" data-d="-1" aria-label="Kortere overgang Bryn/Høyenhall">−</button><b id="xA"></b><button data-k="A" data-d="1" aria-label="Lengre overgang Bryn/Høyenhall">+</button></div>
    <div class="step">Nat.th. <button data-k="B" data-d="-1" aria-label="Kortere overgang Nationaltheatret">−</button><b id="xB"></b><button data-k="B" data-d="1" aria-label="Lengre overgang Nationaltheatret">+</button></div>
   </div>
+  <div class="notif"><span id="notifT">Varsel «Gå nå» for festet reise</span><button id="notifB" type="button">Slå på</button></div>
   <label class="julset" id="julset">Julestemning <input type="range" id="julR" min="0" max="3" step="1" aria-describedby="julL"><b id="julL"></b></label>
  </details>
  <footer id="foot"></footer>
@@ -238,7 +242,7 @@ function showX(){for(const k of ['A','B']){$('x'+k).textContent=xfer[k]+' min';$
  $('xW').textContent=$('sW').textContent=walk[dir]+' min';$('wl').textContent=dir==='jobb'?'Gange til Karlsrud':'Gange til Lysaker'}
 document.querySelectorAll('.step button').forEach(b=>b.addEventListener('click',()=>{
  const k=b.dataset.k,d=+b.dataset.d;
- if(k==='W'){walk[dir]=Math.max(0,Math.min(30,walk[dir]+d));store.set('pendler.walk',walk)}
+ if(k==='W'){walk[dir]=Math.max(0,Math.min(30,walk[dir]+d));store.set('pendler.walk',walk);syncPush()}
  else{xfer[k]=Math.max(0,Math.min(15,xfer[k]+d));store.set('pendler.xfer',xfer)}
  showX();render();
 }));
@@ -319,7 +323,8 @@ const PQ=`query($id:String!,$date:Date){ serviceJourney(id:$id){ id line{publicC
  estimatedCalls(date:$date){ quay{stopPlace{name} publicCode} realtime cancellation aimedArrivalTime expectedArrivalTime aimedDepartureTime expectedDepartureTime __OCC__ __SIT__ } } }`;
 const PIN_H=3;
 let pin=(()=>{const p=store.get('pendler.pin',null);return p&&p.until>Date.now()?p:null})();
-function setPin(p){pin=p;if(p)store.set('pendler.pin',p);else try{localStorage.removeItem('pendler.pin')}catch{}}
+function setPin(p){pin=p;if(p)store.set('pendler.pin',p);else try{localStorage.removeItem('pendler.pin')}catch{}
+ syncPush()}
 const osloDate=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Oslo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const pinOn=()=>pin&&pin.dir===dir;
 // Når en reise er festet, hentes videre avganger fra da den startet, så byttet du er på vei til ikke forsvinner
@@ -463,7 +468,7 @@ function pinBoxFor(r,now,old){
  let warn='';
  for(const [k,o,pl] of [['A',a,pA],['B',b,pB]]){const c=pin.conn&&pin.conn[k];
   if(c&&o&&o.t&&o.t.id!==c.id&&+o.t.dep>c.dep)warn+=`<div class="warn">Via ${esc(pl)}: rekker trolig ikke ${esc(c.line)} ${esc(hm(new Date(c.dep)))} – neste ${esc(o.t.line?.publicCode||'')} ${esc(hm(o.t.dep))}</div>`}
- return`<div class="pinbox"><svg class="bow" viewBox="0 0 34 24" aria-hidden="true"><path d="M17 12C11 2 2 3 4 10s9 4 13 2zM17 12c6-10 15-9 13-2s-9 4-13 2z" fill="#c4213a"/><path d="M15 12l-4 11 3-1 3 2 0-12zM19 12l4 11-3-1-3 2 0-12z" fill="#a0182f"/><circle cx="17" cy="12" r="3" fill="#d4a63c"/></svg><div class="pinhd">Festet reise <span>trykk for å løsne</span></div>${rowHtml(r,now,true)}${warn}${old}</div>`;
+ return`<div class="pinbox"><svg class="bow" viewBox="0 0 34 24" aria-hidden="true"><path d="M17 12C11 2 2 3 4 10s9 4 13 2zM17 12c6-10 15-9 13-2s-9 4-13 2z" fill="#c4213a"/><path d="M15 12l-4 11 3-1 3 2 0-12zM19 12l4 11-3-1-3 2 0-12z" fill="#a0182f"/><circle cx="17" cy="12" r="3" fill="#d4a63c"/></svg><div class="pinhd">Festet reise <span>trykk for å løsne</span></div>${rowHtml(r,now,true)}${warn}${old}${pushOn()?`<div class="pinnote">Varsel «Gå nå» ca. ${esc(hm(new Date(+r.dep-walk[dir]*60000)))}</div>`:''}</div>`;
 }
 let undoPin=null,undoT=0;
 function toast(msg){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';document.body.appendChild(t)}
@@ -569,6 +574,50 @@ let tick=0;setInterval(()=>{tick++;if(!document.hidden&&(view==='und'||tick%2===
 addEventListener('pageshow',e=>{if(e.persisted){load();applyGps()}});
 addEventListener('focus',()=>applyGps());
 setInterval(render,15000);
+// ---------- Varsel «Gå nå» ----------
+// Tjenesten (worker/) følger festet reise hos Entur og sender push når avgang minus gangtid er nådd.
+const PUSH='https://pendler-push.msoyland.workers.dev';
+const pushOn=()=>store.get('pendler.push',false)===true;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const b64uToBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s+'='.repeat((4-s.length%4)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function getSub(){if(!('serviceWorker' in navigator))return null;const reg=await navigator.serviceWorker.ready;return reg.pushManager?reg.pushManager.getSubscription():null}
+let syncT=0;
+function syncPush(){clearTimeout(syncT);syncT=setTimeout(doSync,400)}
+async function doSync(){
+ if(!pushOn())return;
+ try{
+  const sub=await getSub();if(!sub)return;
+  // Send bare når noe faktisk har endret seg, ellers nullstilles «sendt» hos tjenesten
+  const sig=pin?[pin.id,walk[pin.dir],pin.until].join('|'):'none';
+  if(store.get('pendler.pushsig','')===sig)return;
+  const r=pin?await fetch(PUSH+'/pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sub:sub.toJSON(),id:pin.id,date:pin.date,from:pin.dir==='jobb'?'karlsrud':'lysaker',walk:walk[pin.dir],until:pin.until})})
+   :await fetch(PUSH+'/pin',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});
+  if(r.ok)store.set('pendler.pushsig',sig);
+ }catch{}
+}
+function showNotif(msg){$('notifB').textContent=pushOn()?'Slå av':'Slå på';$('notifT').textContent=msg||(pushOn()?'Varsel «Gå nå» er på':'Varsel «Gå nå» for festet reise')}
+$('notifB').addEventListener('click',async()=>{
+ const b=$('notifB');
+ if(pushOn()){
+  b.disabled=true;
+  try{const sub=await getSub();if(sub){await fetch(PUSH+'/pin',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})}).catch(()=>{});await sub.unsubscribe()}}catch{}
+  store.set('pendler.push',false);store.set('pendler.pushsig','');b.disabled=false;showNotif();render();return}
+ if(!('PushManager' in window)||!('serviceWorker' in navigator)){showNotif(standalone()?'Varsler støttes ikke her':'Åpne appen fra Hjem-skjermen for å slå på varsler');return}
+ b.disabled=true;$('notifB').textContent='Venter…';
+ try{
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){showNotif('Varsler er ikke tillatt – endre i Innstillinger › Varslinger');return}
+  const {publicKey}=await (await fetch(PUSH+'/vapid')).json();
+  const reg=await navigator.serviceWorker.ready;
+  const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uToBytes(publicKey)});
+  store.set('pendler.push',true);store.set('pendler.pushsig','');
+  await fetch(PUSH+'/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sub:sub.toJSON()})});
+  showNotif();doSync();render();
+ }catch(e){store.set('pendler.push',false);showNotif('Klarte ikke slå på varsler: '+e.message)}
+ finally{b.disabled=false}
+});
+showNotif();syncPush();
+
 // ---------- Juletema ----------
 const JUL_NAMES=['Av','Diskret','Tydelig','Full pakke'];
 function julPeriod(){const [y,m,d]=osloDate(new Date()).split('-').map(Number);return m===12||(m===1&&d<=6)}
