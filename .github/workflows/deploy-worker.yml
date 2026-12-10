@@ -28,4 +28,15 @@ jobs:
           if [ -z "$ID" ]; then npx wrangler kv namespace create pendler-push; ID=$(find_id); fi
           echo "KV: $ID"
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
+      - name: Sørg for workers.dev-adresse
+        run: |
+          API=https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain
+          CUR=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" $API | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{process.stdout.write(JSON.parse(s).result?.subdomain||'')}catch{}})")
+          if [ -z "$CUR" ]; then
+            for NAME in msoyland msoyland-pendler pendler-msoyland; do
+              OK=$(curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "{\"subdomain\":\"$NAME\"}" $API | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(!j.success)console.error(JSON.stringify(j.errors));process.stdout.write(j.success?'1':'')})")
+              if [ "$OK" = "1" ]; then CUR=$NAME; break; fi
+            done
+          fi
+          echo "workers.dev-subdomene: $CUR"
       - run: npx wrangler deploy
