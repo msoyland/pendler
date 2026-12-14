@@ -99,6 +99,9 @@ dialog .x{font:inherit;font-weight:600;border:0;background:var(--tint);color:var
 .row[data-id]{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pinbox{background:var(--tint);border-radius:14px;padding:2px 10px 10px;margin:10px 0 4px}
 .pinbox .row{border-bottom:0;padding-bottom:4px}.pinbox .row.miss>*{opacity:1}
+.pinbox.flash{animation:pinflash .7s ease-out}
+@keyframes pinflash{0%{box-shadow:0 0 0 0 var(--tintink)}40%{box-shadow:0 0 0 4px color-mix(in srgb,var(--tintink) 35%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.pinbox.flash{animation:none}}
 .pinhd{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--tintink);padding-top:10px}.pinhd span{font-weight:400}
 .warn{font-size:13px;color:var(--late);font-weight:600;margin-top:6px}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,30px);opacity:0;pointer-events:none;transition:.2s;z-index:5;
@@ -470,10 +473,18 @@ function pinBoxFor(r,now,old){
   if(c&&o&&o.t&&o.t.id!==c.id&&+o.t.dep>c.dep)warn+=`<div class="warn">Via ${esc(pl)}: rekker trolig ikke ${esc(c.line)} ${esc(hm(new Date(c.dep)))} – neste ${esc(o.t.line?.publicCode||'')} ${esc(hm(o.t.dep))}</div>`}
  return`<div class="pinbox"><svg class="bow" viewBox="0 0 34 24" aria-hidden="true"><path d="M17 12C11 2 2 3 4 10s9 4 13 2zM17 12c6-10 15-9 13-2s-9 4-13 2z" fill="#c4213a"/><path d="M15 12l-4 11 3-1 3 2 0-12zM19 12l4 11-3-1-3 2 0-12z" fill="#a0182f"/><circle cx="17" cy="12" r="3" fill="#d4a63c"/></svg><div class="pinhd">Festet reise <span>trykk for å løsne</span></div>${rowHtml(r,now,true)}${warn}${old}${pushOn()?`<div class="pinnote">Varsel «Gå nå» ca. ${esc(hm(new Date(+r.dep-walk[dir]*60000)))}</div>`:''}</div>`;
 }
+// Etter festing: scroll til boksen hvis den er utenfor skjermen, og marker den kort
+function revealPin(){requestAnimationFrame(()=>{
+ const el=document.querySelector('.pinbox');if(!el)return;
+ const lg=document.querySelector('.legend'),top=lg&&getComputedStyle(lg).display!=='none'?lg.getBoundingClientRect().bottom+8:8;
+ const r=el.getBoundingClientRect(),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(r.top<top||r.bottom>innerHeight)scrollTo({top:scrollY+r.top-top,behavior:reduce?'auto':'smooth'});
+ el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');
+})}
 let undoPin=null,undoT=0;
 function toast(msg){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';document.body.appendChild(t)}
  t.innerHTML=msg;t.classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>t.classList.remove('on'),6000);
- const u=t.querySelector('button');if(u)u.onclick=()=>{setPin(undoPin);undoPin=null;t.classList.remove('on');if(pin&&pin.dir!==dir){dir=pin.dir;showDir();data=restore()}render();load()}}
+ const u=t.querySelector('button');if(u)u.onclick=()=>{setPin(undoPin);undoPin=null;t.classList.remove('on');if(pin&&pin.dir!==dir){dir=pin.dir;showDir();data=restore()}render();revealPin();load()}}
 function togglePin(id){
  if(pin&&pin.id===id&&pin.dir===dir){undoPin=pin;setPin(null);render();toast('Festet reise løsnet <button>Angre</button>');return}
  if(pin)undoPin=pin;
@@ -481,7 +492,7 @@ function togglePin(id){
  const {a,b}=optsFor(r),c=o=>o&&o.t?{id:o.t.id,dep:+o.t.dep,line:o.t.line?.publicCode||''}:null;
  const replaced=!!pin;
  setPin({dir,id,date:osloDate(r.aim||r.dep),dep:+(r.aim||r.dep),until:Date.now()+PIN_H*3600000,conn:{A:c(a),B:c(b)},row:r,rowAt:Date.now()});
- render();load();
+ render();revealPin();load();
  if(replaced)toast('Byttet festet reise <button>Angre</button>');
 }
 function setFoot(list){
