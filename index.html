@@ -199,7 +199,12 @@ const BOARD={
  jobb:{dest:'Lysaker',to:S.lys,mode:'rail',order:['bryn','nt'],from:{bryn:[S.bryn,'Bryn stasjon'],nt:[S.nt,'Nationaltheatret']}},
  hjem:{dest:'Karlsrud',to:S.kar,mode:'metro',order:['nt','bryn'],from:{nt:[S.nt,'Nationaltheatret T'],bryn:[S.hoy,'Høyenhall T']}}};
 const UND_FOOT='Neste avganger videre fra byttepunktene. Tiden til høyre er forventet ankomst.';
-const NEAR_M=300; // GPS: så nær et byttepunkt før Underveis åpnes
+const NEAR_M=400; // GPS: så nær et byttepunkt før Underveis åpnes
+// Koordinater for ruten. Startverdier er omtrentlige; de byttes ut med Enturs egne koordinater
+// for holdeplassen som faktisk har avgangene (lagres lokalt første gang de sees).
+// Tidligere ble geocoderens første treff brukt, som kan være en annen holdeplass med samme navn.
+const COORD={karlsrud:[59.8833,10.8001],'høyenhall':[59.9040,10.8125],nationaltheatret:[59.9146,10.7314],bryn:[59.9096,10.8153],lysaker:[59.9129,10.6357]};
+const getLL=t=>store.get('pendler.ll2.'+t,null)||COORD[t];
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const xfer=store.get('pendler.xfer',{A:5,B:3});
 const walk={jobb:5,hjem:5,...store.get('pendler.walk',{})}; // gangtid til første holdeplass per retning
@@ -270,7 +275,7 @@ async function stopInfo(target){
  store.set(key,info);return info;
 }
 const Q=`query($ids:[String]!,$start:DateTime!,$range:Int!,$modes:[TransportMode]){
- stopPlaces(ids:$ids){ id name
+ stopPlaces(ids:$ids){ id name latitude longitude
   estimatedCalls(startTime:$start,timeRange:$range,numberOfDepartures:80,whiteListedModes:$modes__CAN__){
    realtime cancellation aimedDepartureTime expectedDepartureTime __OCC__ __SIT__
    quay{publicCode}
@@ -298,6 +303,7 @@ function sitsOf(c){const now=Date.now(),out=[];
  for(const x of c.situations||[]){const end=x.validityPeriod?.endTime;if(end&&Date.parse(end)<now)continue;
   const s=txt(x.summary),d=txt(x.description);if(s&&!out.some(o=>o.s===s))out.push({s,d:d===s?'':d})}
  return out}
+const llSeen={};
 // Avganger fra `from` som senere i samme tur stopper på `to`, med ankomsttid der
 async function legs(from,to,mode,startMs,rangeMin){
  // Entur krever heltall sekunder; vinduet kan bli et desimaltall når en festet reise forlenger det
@@ -310,6 +316,7 @@ async function legs(from,to,mode,startMs,rangeMin){
   const i=calls.findIndex(x=>is(x.quay?.stopPlace?.name,from));if(i<0)continue;
   const j=calls.findIndex((x,k)=>k>i&&is(x.quay?.stopPlace?.name,to));if(j<0)continue;
   seen.add(sj.id);
+  if(sp.latitude&&!llSeen[from]){llSeen[from]=1;store.set('pendler.ll2.'+from,[sp.latitude,sp.longitude])}
   out.push({id:sj.id,line:sj.line,dest:c.destinationDisplay?.frontText,dep:T(c),aim:c.aimedDepartureTime?new Date(c.aimedDepartureTime):null,depLate:lateBy(c.expectedDepartureTime,c.aimedDepartureTime),arr:A(calls[j]),occ:c.occupancyStatus,plat:c.quay?.publicCode,
    depCancel:!!c.cancellation,cancelled:!!(c.cancellation||calls[j].cancellation),sits:sitsOf(c)});
  }
@@ -530,7 +537,7 @@ async function gpsCheck(){
  if(!pos)return null;
  const here=[pos.coords.latitude,pos.coords.longitude];lastHere=here;
  for(const [k,ts] of [['nt',[S.nt]],['bryn',[S.bryn,S.hoy]]])for(const t of ts){
-  try{const i=await stopInfo(t);if(i.ll&&distM(here,i.ll)<=NEAR_M)return k}catch{}
+  if(distM(here,getLL(t))<=NEAR_M)return k;
  }
  return null;
 }
@@ -542,7 +549,7 @@ async function updatePassed(){
  let np={};
  if(lastHere){try{
   const pts=dir==='jobb'?[[S.kar,null],[S.hoy,'bryn'],[S.nt,'nt']]:[[S.lys,null],[S.nt,'nt'],[S.bryn,'bryn']];
-  const P=[];for(const [t,k] of pts){const i=await stopInfo(t);if(!i.ll)throw 0;P.push({p:xy(i.ll),k})}
+  const P=pts.map(([t,k])=>({p:xy(getLL(t)),k}));
   const h=xy(lastHere);let cum=0,best=null;const at={};
   for(let i=0;i<P.length;i++){at[P[i].k]=cum;if(i===P.length-1)break;
    const [ax,ay]=P[i].p,[bx,by]=P[i+1].p,dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1e-9;
