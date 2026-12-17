@@ -173,6 +173,7 @@ body[data-jul] .go:not(.no){color:var(--ink)}body[data-jul] .go.now{color:var(--
    <div class="step">Nat.th. <button data-k="B" data-d="-1" aria-label="Kortere overgang Nationaltheatret">−</button><b id="xB"></b><button data-k="B" data-d="1" aria-label="Lengre overgang Nationaltheatret">+</button></div>
   </div>
   <div class="notif"><span id="notifT">Varsel «Gå nå» for festet reise</span><button id="notifB" type="button">Slå på</button></div>
+  <div class="notif" id="mornRow" hidden><span>Morgenvarsel ved avvik på T-banen<br><small style="color:var(--mut)">Hverdager 07:15, bare når noe er galt</small></span><button id="mornB" type="button">Slå på</button></div>
   <label class="julset" id="julset">Julestemning <input type="range" id="julR" min="0" max="3" step="1" aria-describedby="julL"><b id="julL"></b></label>
  </details>
  <footer id="foot"></footer>
@@ -606,12 +607,20 @@ async function doSync(){
   if(r.ok)store.set('pendler.pushsig',sig);
  }catch{}
 }
-function showNotif(msg){$('notifB').textContent=pushOn()?'Slå av':'Slå på';$('notifT').textContent=msg||(pushOn()?'Varsel «Gå nå» er på':'Varsel «Gå nå» for festet reise')}
+const mornOn=()=>store.get('pendler.morning',false)===true;
+async function setMorning(on){const sub=await getSub();if(!sub)throw new Error('mangler abonnement');
+ const r=await fetch(PUSH+'/morning',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sub:sub.toJSON(),on})});
+ if(!r.ok)throw new Error('tjenesten svarte '+r.status);store.set('pendler.morning',on)}
+$('mornB').addEventListener('click',async()=>{const b=$('mornB');b.disabled=true;
+ try{await setMorning(!mornOn())}catch(e){b.textContent='Feil – prøv igjen'}
+ finally{b.disabled=false;showNotif()}});
+function showNotif(msg){$('mornRow').hidden=!pushOn();$('mornB').textContent=mornOn()?'Slå av':'Slå på';
+ $('notifB').textContent=pushOn()?'Slå av':'Slå på';$('notifT').textContent=msg||(pushOn()?'Varsel «Gå nå» er på':'Varsel «Gå nå» for festet reise')}
 $('notifB').addEventListener('click',async()=>{
  const b=$('notifB');
  if(pushOn()){
   b.disabled=true;
-  try{const sub=await getSub();if(sub){await fetch(PUSH+'/pin',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})}).catch(()=>{});await sub.unsubscribe()}}catch{}
+  try{if(mornOn())await setMorning(false).catch(()=>{});store.set('pendler.morning',false);const sub=await getSub();if(sub){await fetch(PUSH+'/pin',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})}).catch(()=>{});await sub.unsubscribe()}}catch{}
   store.set('pendler.push',false);store.set('pendler.pushsig','');b.disabled=false;showNotif();render();return}
  if(!('PushManager' in window)||!('serviceWorker' in navigator)){showNotif(standalone()?'Varsler støttes ikke her':'Åpne appen fra Hjem-skjermen for å slå på varsler');return}
  b.disabled=true;$('notifB').textContent='Venter…';

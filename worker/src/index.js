@@ -99,6 +99,24 @@ export default {
         return json(req, { ok: r.ok, status: r.status });
       }
 
+      // Morgenvarsel: på/av per abonnement
+      if (req.method === 'POST' && url.pathname === '/morning') {
+        const b = await req.json();
+        if (!validSub(b.sub)) return json(req, { error: 'ugyldig abonnement' }, 400);
+        const key = 'morning:' + (await keyFor(b.sub.endpoint)).slice(4);
+        const idx = (await env.KV.get('mindex', 'json')) || [];
+        if (b.on) {
+          await env.KV.put(key, JSON.stringify({ sub: b.sub }));
+          if (!idx.includes(key)) await env.KV.put('mindex', JSON.stringify([...idx, key]));
+        } else {
+          await env.KV.delete(key);
+          if (idx.includes(key)) await env.KV.put('mindex', JSON.stringify(idx.filter((k) => k !== key)));
+        }
+        return json(req, { ok: true });
+      }
+      // Forhåndsvisning av morgensjekken (sender ingenting)
+      if (req.method === 'GET' && url.pathname === '/morning-preview') return json(req, await morningCheck(env, Date.now()));
+
       if (req.method === 'GET' && url.pathname === '/') return json(req, { ok: true, service: 'pendler-push' });
       return json(req, { error: 'ukjent' }, 404);
     } catch (e) {
@@ -116,6 +134,7 @@ const PQ = `query($id:String!,$date:Date){serviceJourney(id:$id){line{publicCode
 
 async function tick(env) {
   const now = Date.now();
+  try { await morningMaybe(env, now); } catch (e) { console.log('morgensjekk feilet', e && e.message); }
   const idx = await getIndex(env); // én lesing per minutt når ingenting er festet
   if (!idx.length) return;
   const keep = [];
@@ -155,4 +174,75 @@ async function check(env, key, rec, now) {
   const res = await push(env, rec.sub, { title: 'Gå nå', body, tag: 'gaa-naa' });
   if (res.status === 404 || res.status === 410) { await env.KV.delete(key); return; }
   await done();
+}
+
+// ---------- Morgenvarsel ved avvik på T-banen ----------
+// Hverdager kl. 07:15 (norsk tid): sjekker avviksmeldinger på linje 1 og 4 og innstilte
+// avganger fra Karlsrud mot sentrum fram til 09:00. Varsel sendes bare hvis noe er funnet.
+const MLINES = ['RUT:Line:1', 'RUT:Line:4'];
+const MQ = `query($lines:[ID]!,$ids:[String]!,$start:DateTime!,$range:Int!){
+ lines(ids:$lines){ id publicCode situations{ summary{value language} description{value language} validityPeriod{startTime endTime} } }
+ stopPlaces(ids:$ids){ estimatedCalls(startTime:$start,timeRange:$range,numberOfDepartures:60,whiteListedModes:[metro],includeCancelledTrips:true){
+  cancellation aimedDepartureTime serviceJourney{ line{publicCode} estimatedCalls{ quay{stopPlace{name}} } } } } }`;
+const txt = (a) => { if (!a || !a.length) return ''; const n = a.find((x) => /^(no|nb|nob|nor)$/i.test(x.language || '')); return (n || a[0]).value || ''; };
+function osloParts(ms) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, h: +p.hour, m: +p.minute, wd: p.weekday };
+}
+async function karlsrudIds(env) {
+  const c = await env.KV.get('karlsrudIds', 'json');
+  if (c && c.length) return c;
+  const r = await fetch('https://api.entur.io/geocoder/v1/autocomplete?text=Karlsrud&layers=venue&size=10&lang=no', { headers: { 'ET-Client-Name': CLIENT } });
+  const j = await r.json();
+  const ids = [...new Set((j.features || []).map((f) => f.properties).filter((p) => /^NSR:StopPlace:/.test(p.id) && norm(p.name) === 'karlsrud').map((p) => p.id))].slice(0, 4);
+  if (ids.length) await env.KV.put('karlsrudIds', JSON.stringify(ids));
+  return ids;
+}
+async function morningCheck(env, now) {
+  const until = now + 105 * 60000; // til ca. 09:00
+  const ids = await karlsrudIds(env);
+  const r = await fetch(JP, { method: 'POST', headers: { 'Content-Type': 'application/json', 'ET-Client-Name': CLIENT },
+    body: JSON.stringify({ query: MQ, variables: { lines: MLINES, ids, start: new Date(now).toISOString(), range: 105 * 60 } }) });
+  const d = await r.json();
+  if (d.errors) throw new Error(d.errors.map((e) => e.message).join('; '));
+  const sits = [];
+  for (const l of d.data?.lines || []) for (const x of l?.situations || []) {
+    const st = x.validityPeriod?.startTime ? Date.parse(x.validityPeriod.startTime) : 0, en = x.validityPeriod?.endTime ? Date.parse(x.validityPeriod.endTime) : Infinity;
+    if (st > until || en < now) continue; // ikke gyldig denne morgenen
+    const s = txt(x.summary); if (s && !sits.some((o) => o.s === s)) sits.push({ s, d: txt(x.description), line: l.publicCode });
+  }
+  const cancelled = [];
+  for (const sp of d.data?.stopPlaces || []) for (const c of sp?.estimatedCalls || []) {
+    if (!c.cancellation) continue;
+    const calls = c.serviceJourney?.estimatedCalls || [], i = calls.findIndex((x) => norm(x.quay?.stopPlace?.name) === 'karlsrud');
+    if (i < 0 || !calls.slice(i + 1).some((x) => norm(x.quay?.stopPlace?.name) === 'nationaltheatret')) continue; // bare mot sentrum
+    const t = hm(new Date(c.aimedDepartureTime)); if (!cancelled.includes(t)) cancelled.push(t);
+  }
+  let msg = null;
+  if (sits.length || cancelled.length) {
+    const parts = [];
+    if (sits.length) parts.push(sits[0].s + (sits.length > 1 ? ` (+${sits.length - 1} til)` : ''));
+    if (cancelled.length) parts.push(`Innstilt fra Karlsrud: ${cancelled.slice(0, 4).join(', ')}${cancelled.length > 4 ? ' …' : ''}`);
+    msg = { title: 'Avvik på T-banen', body: parts.join('. '), tag: 'morgen-avvik' };
+  }
+  return { situations: sits, cancelled, msg, stopIds: ids };
+}
+async function morningMaybe(env, now) {
+  const t = osloParts(now);
+  if (['Sat', 'Sun'].includes(t.wd)) return;
+  const mins = t.h * 60 + t.m;
+  if (mins < 7 * 60 + 15 || mins > 7 * 60 + 25) return; // 07:15, med litt slingringsmonn hvis et minutt går tapt
+  const doneKey = 'mdone:' + t.date;
+  if (await env.KV.get(doneKey)) return;
+  const idx = (await env.KV.get('mindex', 'json')) || [];
+  await env.KV.put(doneKey, '1', { expirationTtl: 2 * 86400 }); // merk først, så det aldri sendes to ganger
+  if (!idx.length) return;
+  const res = await morningCheck(env, now);
+  if (!res.msg) return;
+  for (const key of idx) {
+    const rec = await env.KV.get(key, 'json');
+    if (!rec) continue;
+    const r = await push(env, rec.sub, res.msg);
+    if (r.status === 404 || r.status === 410) { await env.KV.delete(key); await env.KV.put('mindex', JSON.stringify(idx.filter((k) => k !== key))); }
+  }
 }

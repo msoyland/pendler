@@ -48,3 +48,4 @@ jobs:
           curl -fsS $U/vapid | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const k=JSON.parse(s).publicKey;if(!k||k.length<80)throw new Error('mangler VAPID');console.log('VAPID ok',k.length)})"
           CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' $U/pin); echo "ugyldig pin -> $CODE"; [ "$CODE" = "400" ]
           curl -fsS -D - -o /dev/null -X OPTIONS -H 'Origin: https://msoyland.github.io' $U/pin | grep -i 'access-control-allow-origin: https://msoyland.github.io'
+          echo "Morgensjekk nå:"; curl -fsS $U/morning-preview | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(j.error)throw new Error(j.error);console.log('stopp:',j.stopIds.length,'meldinger:',j.situations.length,'innstilt:',j.cancelled.length);for(const x of j.situations.slice(0,5))console.log(' -',x.line,x.s);console.log('varsel:',JSON.stringify(j.msg))})"
