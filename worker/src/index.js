@@ -225,7 +225,7 @@ async function morningCheck(env, now) {
     if (cancelled.length) parts.push(`Innstilt fra Karlsrud: ${cancelled.slice(0, 4).join(', ')}${cancelled.length > 4 ? ' …' : ''}`);
     msg = { title: 'Avvik på T-banen', body: parts.join('. '), tag: 'morgen-avvik' };
   }
-  return { situations: sits, cancelled, msg, stopIds: ids };
+  return { situations: sits, cancelled, msg, stopIds: ids, lines: (d.data?.lines || []).map((l) => (l ? l.publicCode : null)) };
 }
 async function morningMaybe(env, now) {
   const t = osloParts(now);
